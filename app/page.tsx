@@ -144,10 +144,12 @@ export default function AudiobookApp() {
   const [volume, setVolume] = useState(0.9);
   const [autoNext, setAutoNext] = useState(true);
 
-  // Audio queue: blobURL per chunk index
-  const blobCache = useRef<Map<number, string>>(new Map());
-  const fetchingRef = useRef<Set<number>>(new Set());
-  const retryCount = useRef<Map<number, number>>(new Map());
+  // Audio queue: blobURL keyed by voice|rate|numberMode|formattedText (LRU bounded)
+  const blobCache = useRef<Map<string, string>>(new Map());
+  const fetchingRef = useRef<Map<string, Promise<string>>>(new Map());
+  const retryCount = useRef<Map<string, number>>(new Map());
+  const ttsAbortControllersRef = useRef<Set<AbortController>>(new Set());
+  const activePrefetchCountRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const isPlayingRef = useRef(false);
   const currentChunkRef = useRef(0);
@@ -209,6 +211,7 @@ export default function AudiobookApp() {
     try {
       localStorage.setItem('audifox_number_mode', next);
     } catch {}
+    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
     blobCache.current.forEach((url) => URL.revokeObjectURL(url));
     blobCache.current.clear();
     fetchingRef.current.clear();
@@ -352,6 +355,7 @@ export default function AudiobookApp() {
   function handleSavePronunciationRules(next: PronunciationRule[]) {
     setPronunciationRules(next);
     pronunciationRulesRef.current = next;
+    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
     blobCache.current.clear(); // clear cached TTS blobs so new rules apply immediately
     try {
       localStorage.setItem('audifox_pronunciation_rules', JSON.stringify(next));
@@ -426,7 +430,7 @@ export default function AudiobookApp() {
       chunkToParagraph: cToP,
       chunkOffsetInParagraph: cOffsets,
       hasTitleChunk,
-    } = buildParagraphChunks(newParagraphs, 450, chapterTitle);
+    } = buildParagraphChunks(newParagraphs, 240, chapterTitle);
 
     const detectedSubs = detectSubChapters(newParagraphs, pToC);
     const clampedStart = Math.max(0, Math.min(startChunk, Math.max(0, newChunks.length - 1)));
@@ -444,6 +448,7 @@ export default function AudiobookApp() {
     currentChunkRef.current = clampedStart;
     setActiveParagraph(cToP[clampedStart] ?? -1);
 
+    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
     blobCache.current.clear();
     fetchingRef.current.clear();
     retryCount.current.clear();
@@ -643,6 +648,7 @@ export default function AudiobookApp() {
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
+    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
     blobCache.current.forEach((url) => URL.revokeObjectURL(url));
     blobCache.current.clear();
     fetchingRef.current.clear();
@@ -915,73 +921,115 @@ export default function AudiobookApp() {
   }
 
   // ========== TTS / AUDIO ENGINE ==========
+  function buildSpokenSegment(chunkText: string): string {
+    return formatNumbersForTTS(
+      applyPronunciationRules(chunkText, pronunciationRulesRef.current),
+      numberModeRef.current
+    );
+  }
+
+  function makeTtsCacheKey(
+    spokenText: string,
+    v = voiceRef.current,
+    r = speedToRate(speedRef.current),
+    m = numberModeRef.current
+  ): string {
+    return `${v}|${r}|${m}|${spokenText}`;
+  }
+
+  function setBoundedBlobCache(key: string, url: string) {
+    if (blobCache.current.has(key)) {
+      blobCache.current.delete(key);
+    }
+    blobCache.current.set(key, url);
+    if (blobCache.current.size > 80) {
+      const oldestKey = blobCache.current.keys().next().value;
+      if (oldestKey !== undefined) {
+        const oldUrl = blobCache.current.get(oldestKey);
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        blobCache.current.delete(oldestKey);
+      }
+    }
+  }
+
+  function abortInflightTtsRequests() {
+    ttsAbortControllersRef.current.forEach((ctrl) => {
+      try {
+        ctrl.abort();
+      } catch {}
+    });
+    ttsAbortControllersRef.current.clear();
+    fetchingRef.current.clear();
+  }
+
   async function fetchAudioBlob(chunkIndex: number, chunkText: string): Promise<string> {
     const reqVoice = voiceRef.current;
     const reqSpeed = speedRef.current;
     const reqPitch = pitchRef.current;
+    const reqMode = numberModeRef.current;
+    const reqRate = speedToRate(reqSpeed);
+    const spokenText = buildSpokenSegment(chunkText);
+    const cacheKey = makeTtsCacheKey(spokenText, reqVoice, reqRate, reqMode);
 
-    if (blobCache.current.has(chunkIndex)) {
-      return blobCache.current.get(chunkIndex)!;
+    const existingUrl = blobCache.current.get(cacheKey);
+    if (existingUrl) {
+      return existingUrl;
     }
-    if (fetchingRef.current.has(chunkIndex)) {
-      // Wait for it, aborting if voice changed mid-flight
-      return new Promise((resolve, reject) => {
-        const interval = setInterval(() => {
-          if (reqVoice !== voiceRef.current) {
-            clearInterval(interval);
-            reject(new Error('Voice switched'));
-            return;
-          }
-          if (blobCache.current.has(chunkIndex)) {
-            clearInterval(interval);
-            resolve(blobCache.current.get(chunkIndex)!);
-          }
-        }, 100);
-      });
+    const inflight = fetchingRef.current.get(cacheKey);
+    if (inflight) {
+      return inflight;
     }
 
-    fetchingRef.current.add(chunkIndex);
-    const retries = retryCount.current.get(chunkIndex) || 0;
+    const promise = (async () => {
+      const retries = retryCount.current.get(cacheKey) || 0;
+      const controller = new AbortController();
+      ttsAbortControllersRef.current.add(controller);
 
-    try {
-      const spokenText = formatNumbersForTTS(
-        applyPronunciationRules(chunkText, pronunciationRulesRef.current),
-        numberModeRef.current
-      );
-      const res = await fetch('/api/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: spokenText,
-          voice: reqVoice,
-          rate: speedToRate(reqSpeed),
-          pitch: pitchToHz(reqPitch),
-        }),
-      });
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            text: spokenText,
+            voice: reqVoice,
+            rate: reqRate,
+            pitch: pitchToHz(reqPitch),
+          }),
+        });
 
-      if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
 
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      fetchingRef.current.delete(chunkIndex);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
 
-      if (reqVoice !== voiceRef.current) {
-        URL.revokeObjectURL(url);
-        throw new Error('Voice switched');
+        if (reqVoice !== voiceRef.current || reqMode !== numberModeRef.current) {
+          URL.revokeObjectURL(url);
+          throw new Error('TTS settings switched');
+        }
+
+        setBoundedBlobCache(cacheKey, url);
+        retryCount.current.delete(cacheKey);
+        return url;
+      } catch (err) {
+        if (controller.signal.aborted || reqVoice !== voiceRef.current || reqMode !== numberModeRef.current) {
+          throw err;
+        }
+        if (retries < 2) {
+          retryCount.current.set(cacheKey, retries + 1);
+          await new Promise((r) => setTimeout(r, 350 * (retries + 1)));
+          fetchingRef.current.delete(cacheKey);
+          return fetchAudioBlob(chunkIndex, chunkText);
+        }
+        throw err;
+      } finally {
+        ttsAbortControllersRef.current.delete(controller);
+        fetchingRef.current.delete(cacheKey);
       }
+    })();
 
-      blobCache.current.set(chunkIndex, url);
-      return url;
-    } catch (err) {
-      fetchingRef.current.delete(chunkIndex);
-      if (reqVoice !== voiceRef.current) throw err;
-      if (retries < 3) {
-        retryCount.current.set(chunkIndex, retries + 1);
-        await new Promise((r) => setTimeout(r, 500 * (retries + 1)));
-        return fetchAudioBlob(chunkIndex, chunkText);
-      }
-      throw err;
-    }
+    fetchingRef.current.set(cacheKey, promise);
+    return promise;
   }
 
   function handleVoiceChange(newVoice: string) {
@@ -994,6 +1042,7 @@ export default function AudiobookApp() {
     const newGen = ++playbackGenRef.current;
     activeAudioGenRef.current = -1;
     stopWordHighlightLoop();
+    abortInflightTtsRequests();
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
@@ -1003,15 +1052,11 @@ export default function AudiobookApp() {
       audioRef.current.removeAttribute('src');
       audioRef.current.load();
     }
-    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
-    blobCache.current.clear();
-    fetchingRef.current.clear();
     retryCount.current.clear();
     setIsSynthesizing(false);
 
     if (isPlayingRef.current && chunksRef.current.length > 0) {
       playChunkRef.current(currentChunkRef.current, newGen);
-      prefetchChunks(currentChunkRef.current);
     }
   }
 
@@ -1021,15 +1066,40 @@ export default function AudiobookApp() {
     if (audioRef.current) {
       audioRef.current.playbackRate = newSpeed;
     }
+    if (isPlayingRef.current && chunksRef.current.length > 0) {
+      abortInflightTtsRequests();
+      prefetchChunks(currentChunkRef.current + 1);
+    }
   }
 
   function prefetchChunks(fromIndex: number) {
     const c = chunksRef.current;
-    for (let i = fromIndex; i < Math.min(fromIndex + LOOKAHEAD, c.length); i++) {
-      if (!blobCache.current.has(i) && !fetchingRef.current.has(i)) {
-        fetchAudioBlob(i, c[i]).catch(() => {}); // background, ignore errors
+    const lookaheadEnd = Math.min(fromIndex + 3, c.length);
+    const MAX_PREFETCH_CONCURRENCY = 2;
+
+    const pump = () => {
+      if (!isPlayingRef.current) return;
+      while (activePrefetchCountRef.current < MAX_PREFETCH_CONCURRENCY) {
+        let nextIdx: number | null = null;
+        for (let i = fromIndex; i < lookaheadEnd; i++) {
+          const spoken = buildSpokenSegment(c[i]);
+          const key = makeTtsCacheKey(spoken);
+          if (!blobCache.current.has(key) && !fetchingRef.current.has(key)) {
+            nextIdx = i;
+            break;
+          }
+        }
+        if (nextIdx === null) break;
+        activePrefetchCountRef.current += 1;
+        void fetchAudioBlob(nextIdx, c[nextIdx])
+          .catch(() => {})
+          .finally(() => {
+            activePrefetchCountRef.current = Math.max(0, activePrefetchCountRef.current - 1);
+            pump();
+          });
       }
-    }
+    };
+    pump();
   }
 
   async function prefetchNextChapter() {
@@ -1315,7 +1385,6 @@ export default function AudiobookApp() {
     isPlayingRef.current = true;
     setIsPlaying(true);
     playChunk(fromChunk, gen);
-    prefetchChunks(fromChunk);
 
     // Media Session API
     if ('mediaSession' in navigator) {
@@ -1359,6 +1428,7 @@ export default function AudiobookApp() {
     const gen = ++playbackGenRef.current;
     activeAudioGenRef.current = -1;
     stopWordHighlightLoop();
+    abortInflightTtsRequests();
     const clamped = Math.max(0, Math.min(targetChunk, Math.max(0, chunksRef.current.length - 1)));
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
@@ -1382,7 +1452,6 @@ export default function AudiobookApp() {
       isPlayingRef.current = true;
       setIsPlaying(true);
       playChunkRef.current(clamped, gen);
-      prefetchChunks(clamped);
     }
   }
 
@@ -1498,22 +1567,30 @@ export default function AudiobookApp() {
     const onEnded = () => {
       stopWordHighlightLoop();
       const finishedIdx = currentChunkRef.current;
-      // Revoke old blob
-      const oldUrl = blobCache.current.get(finishedIdx);
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
-      blobCache.current.delete(finishedIdx);
 
       if (isPlayingRef.current) {
         const gen = playbackGenRef.current;
+        const nextIdx = finishedIdx + 1;
         // 1.5s natural pause after reading the chapter title
         if (finishedIdx === 0 && hasTitleChunkRef.current) {
           pauseTimerRef.current = setTimeout(() => {
             if (isPlayingRef.current && gen === playbackGenRef.current) {
-              playChunkRef.current(finishedIdx + 1, gen);
+              playChunkRef.current(nextIdx, gen);
             }
           }, 1500);
         } else {
-          playChunkRef.current(finishedIdx + 1, gen);
+          // Brief ~100ms natural sentence pause when next segment is already cached
+          const nextChunkText = chunksRef.current[nextIdx];
+          const nextKey = nextChunkText ? makeTtsCacheKey(buildSpokenSegment(nextChunkText)) : '';
+          if (nextKey && blobCache.current.has(nextKey)) {
+            pauseTimerRef.current = setTimeout(() => {
+              if (isPlayingRef.current && gen === playbackGenRef.current) {
+                playChunkRef.current(nextIdx, gen);
+              }
+            }, 100);
+          } else {
+            playChunkRef.current(nextIdx, gen);
+          }
         }
       }
     };
@@ -1645,7 +1722,8 @@ export default function AudiobookApp() {
     const blobs: Blob[] = [];
     const c = chunksRef.current;
     for (let i = 0; i < c.length; i++) {
-      const url = blobCache.current.get(i);
+      const spokenText = buildSpokenSegment(c[i]);
+      const url = blobCache.current.get(makeTtsCacheKey(spokenText));
       if (url) {
         const res = await fetch(url);
         blobs.push(await res.blob());

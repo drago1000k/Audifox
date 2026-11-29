@@ -313,35 +313,96 @@ export function detectSubChapters(
   return markers;
 }
 
-// Split text into TTS-friendly chunks (350–500 chars, break at sentence boundaries)
-export function splitIntoChunks(text: string, maxLen = 450): string[] {
+// Split text along sentence boundaries without splitting mid-number or mid-abbreviation
+function splitSentencesSafe(text: string): string[] {
+  const abbrevRe = /(?:^|[\s(])(?:vd|tp|mr|mrs|ms|dr|prof|st|no|tr|ch)\.$/i;
+  const sentences: string[] = [];
+  let start = 0;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\n') {
+      const seg = text.slice(start, i).trim();
+      if (seg) sentences.push(seg);
+      start = i + 1;
+      continue;
+    }
+
+    if (ch === '.' || ch === '!' || ch === '?' || ch === '…' || ch === '。' || ch === '！' || ch === '？') {
+      // Do not split mid-number (e.g., 3.14 or 150.000)
+      const prev = i > 0 ? text[i - 1] : '';
+      const next = i + 1 < text.length ? text[i + 1] : '';
+      if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue;
+
+      // Consume consecutive punctuation (e.g., "..." or "?!")
+      let end = i;
+      while (end + 1 < text.length && /[.!?…！？。]/.test(text[end + 1])) {
+        end++;
+      }
+
+      // Only split at whitespace or end-of-string
+      if (end + 1 < text.length && !/\s/.test(text[end + 1])) {
+        i = end;
+        continue;
+      }
+
+      const candidate = text.slice(start, end + 1).trim();
+      if (ch === '.' && end === i && abbrevRe.test(candidate)) {
+        continue;
+      }
+
+      if (candidate) sentences.push(candidate);
+      start = end + 1;
+      i = end;
+    }
+  }
+
+  const tail = text.slice(start).trim();
+  if (tail) sentences.push(tail);
+  return sentences;
+}
+
+// Split text into balanced TTS-friendly sentence chunks (~150–260 chars)
+export function splitIntoChunks(text: string, maxLen = 240): string[] {
   const chunks: string[] = [];
-  const sentences = text.split(/(?<=[.!?。！？\n])\s+|(?<=\n)/);
+  const sentences = splitSentencesSafe(text);
 
   let current = '';
-  for (const sentence of sentences) {
-    const s = sentence.trim();
-    if (!s) continue;
-
+  for (const s of sentences) {
     if (current.length + s.length + 1 <= maxLen) {
       current += (current ? ' ' : '') + s;
     } else {
       if (current) chunks.push(current);
 
-      // If single sentence is too long, force-split at word boundaries
+      // If single sentence is too long, split at clause boundaries first, then word boundaries
       if (s.length > maxLen) {
-        const words = s.split(' ');
-        let part = '';
-        for (const w of words) {
-          if (part.length + w.length + 1 <= maxLen) {
-            part += (part ? ' ' : '') + w;
+        const clauses = s.split(/(?<=[,;:\-–—])\s+/);
+        let clauseBuf = '';
+        for (const c of clauses) {
+          const ct = c.trim();
+          if (!ct) continue;
+          if (clauseBuf.length + ct.length + 1 <= maxLen) {
+            clauseBuf += (clauseBuf ? ' ' : '') + ct;
           } else {
-            if (part) chunks.push(part);
-            part = w;
+            if (clauseBuf) chunks.push(clauseBuf);
+            if (ct.length > maxLen) {
+              const words = ct.split(' ');
+              let part = '';
+              for (const w of words) {
+                if (part.length + w.length + 1 <= maxLen) {
+                  part += (part ? ' ' : '') + w;
+                } else {
+                  if (part) chunks.push(part);
+                  part = w;
+                }
+              }
+              clauseBuf = part;
+            } else {
+              clauseBuf = ct;
+            }
           }
         }
-        if (part) current = part;
-        else current = '';
+        current = clauseBuf;
       } else {
         current = s;
       }
