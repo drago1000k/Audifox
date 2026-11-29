@@ -5,16 +5,21 @@ Audifox is a Vietnamese web-novel audio reader built with Next.js. Paste a chapt
 ## Features
 
 - **Read aloud** with Vietnamese neural voices (`vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`), adjustable speed and pitch
-- **Chapter fetching** from supported sources (`tieuthuyetmang.com`, `lanagarden.com`) with next/previous chapter navigation and auto-next
-- **Paragraph & live phrase highlighting** locked to actual audio playback (`audio.currentTime / audio.duration`), with smooth auto-scroll and click-to-read-from-here
-- **Reader sidebar** with chapter / sub-chapter index, reading history, and bookshelf (`Tủ truyện`)
+- **Chapter fetching** from supported sources (`tieuthuyetmang.com`, `lanagarden.com` via 1-Click Bookmarklet) with next/previous chapter navigation and auto-next
+- **Paragraph & live phrase highlighting** locked to actual audio playback (`audio.currentTime / audio.duration`), with smooth auto-scroll, click-to-read-from-here, and a **`Lên đầu trang`** button inside the bottom player bar
+- **Clickable brand header** (`/logo.png` + `Audifox`) to stop playback and reset cleanly to the home screen
+- **Reader sidebar & Bookshelf (`Tủ truyện`)**:
+  - Chapter / sub-chapter index and reading history in the reader sidebar
+  - Responsive book grid (`Tủ truyện`) with status badges (`Đang đọc` / `Đã lưu`), progress bars, 40px `Đọc` buttons, three-dot menu with delete confirmation, and account sync status
 - **1-click bookmarklet & cross-tab reader bridge** (`PC` & mobile):
-  - Extracts logged-in chapters (including `lanagarden.com/reader/*`) and syncs them into Audifox via `BroadcastChannel`, `window.postMessage`, and clipboard fallback
+  - Extracts logged-in chapters (including `lanagarden.com/reader/*`) with `<Novel Title> - <Chương X + Tên chương>` title formatting and syncs them into Audifox via `BroadcastChannel`, `window.postMessage`, and clipboard fallback
   - Floating control bar on the source page with an **`Auto Next: ON / OFF`** toggle, manual **`Chương tiếp ▶`** button, and live sync status
   - Strict forward chapter progression (`Chương N + 1` in the chapter list or `"Sau"` / `"Chương sau"` button)
   - Automatic click-through for intermediate `"Quảng cáo"` / `"Tiếp tục đọc"` interstitials before syncing fresh chapter text
+- **Number pronunciation mode (`Đọc số`)**: switch between **Từng số**, **Triệu - Tỷ** (Vietnamese scale), and **Vạn - Ức** (4-digit Hán-Việt scale) using `BigInt` for plain and thousand-separated numbers (`150.000`, `1,500,000`), with a live preview, chapter-number preservation (`Chương 1171`), and immediate mid-chapter re-synthesis
 - **Pronunciation dictionary** to fix how specific words are spoken
-- **Text cleanup**: watermark / URL / divider removal, Vietnamese diacritic normalization, custom blacklist
+- **Text cleanup**: watermark / URL / login-promo / divider removal, Vietnamese diacritic normalization, custom blacklist
+- **Bug report & feedback modal (`Báo cáo / Góp ý`)**: send bug reports or suggestions with optional current chapter context via `POST /api/feedback`
 - **Sleep timer**, keyboard shortcuts (`Space`, `←`, `→`, `Shift + ←/→`), Media Session controls
 - **MP3 export** of the current chapter
 - **Themes**: dark, sepia, light; adjustable font and size
@@ -33,19 +38,21 @@ Audifox is a Vietnamese web-novel audio reader built with Next.js. Paste a chapt
 
 ```
 app/
-  page.tsx            Main reader UI and playback logic
-  layout.tsx          Root layout
-  globals.css         Global styles
-  api/tts/route.ts    POST text -> audio/mpeg (Edge TTS)
-  api/scrape/route.ts POST url -> cleaned chapter content
-components/           Modals (Auth, Bookmarklet, Bookshelf, Pronunciation) and ReaderSidebar
+  page.tsx              Main reader UI and playback logic
+  layout.tsx            Root layout
+  globals.css           Global styles
+  api/tts/route.ts      POST text -> audio/mpeg (Edge TTS)
+  api/scrape/route.ts   POST url -> cleaned chapter content
+  api/feedback/route.ts POST feedback -> Resend email delivery
+components/             Modals (Auth, Bookmarklet, Bookshelf, Feedback, Pronunciation) and ReaderSidebar
 lib/
-  textUtils.ts        Text sanitizing, paragraph/chunk splitting, TTS helpers
-  db.ts               IndexedDB helpers
-  firebase.ts         Firebase setup
-public/logo.png       App logo
-firestore.rules       Firestore security rules
-vercel.json           Vercel function limits
+  textUtils.ts          Text sanitizing, BigInt number formatting, paragraph/chunk splitting, TTS helpers
+  db.ts                 IndexedDB helpers
+  firebase.ts           Firebase setup
+public/logo.png         App logo
+.env.example            Environment variable template for feedback email
+firestore.rules         Firestore security rules
+vercel.json             Vercel function limits
 ```
 
 ## Getting started
@@ -83,6 +90,14 @@ Returns `audio/mpeg`. `GET /api/tts` returns a health check and the available vo
 ```
 
 Returns `{ title, content, nextUrl, prevUrl, sourceDomain }`, or a locked flag when the chapter requires login.
+
+### `POST /api/feedback`
+
+```json
+{ "type": "bug", "message": "...", "contactEmail": "user@example.com", "context": { "title": "...", "url": "..." } }
+```
+
+Sends bug reports or suggestions to `FEEDBACK_TO_EMAIL` using `RESEND_API_KEY` (see `.env.example`).
 
 ## Deployment
 

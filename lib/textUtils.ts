@@ -123,6 +123,148 @@ export interface PronunciationRule {
   spoken: string;
 }
 
+export type NumberPronunciationMode = 'digits' | 'vi_scale' | 'cn_scale';
+
+const VI_DIGITS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
+
+function readDigitsIndividually(rawDigits: string): string {
+  return rawDigits
+    .split('')
+    .map((d) => VI_DIGITS[Number(d)] ?? d)
+    .join(' ');
+}
+
+function readUnder1000(num: number, forceHundreds: boolean): string {
+  const hundreds = Math.floor(num / 100);
+  const tens = Math.floor((num % 100) / 10);
+  const units = num % 10;
+  const parts: string[] = [];
+
+  if (hundreds > 0 || forceHundreds) {
+    parts.push(`${VI_DIGITS[hundreds]} trăm`);
+  }
+
+  if (tens > 1) {
+    parts.push(`${VI_DIGITS[tens]} mươi`);
+    if (units === 1) parts.push('mốt');
+    else if (units === 5) parts.push('lăm');
+    else if (units > 0) parts.push(VI_DIGITS[units]);
+  } else if (tens === 1) {
+    parts.push('mười');
+    if (units === 5) parts.push('lăm');
+    else if (units > 0) parts.push(VI_DIGITS[units]);
+  } else if (units > 0) {
+    if (hundreds > 0 || forceHundreds) parts.push('linh');
+    parts.push(VI_DIGITS[units]);
+  }
+
+  return parts.join(' ');
+}
+
+function readUnder10000(num: number, forceThousands: boolean): string {
+  const thousands = Math.floor(num / 1000);
+  const rem = num % 1000;
+  const parts: string[] = [];
+  if (thousands > 0) {
+    parts.push(`${VI_DIGITS[thousands]} nghìn`);
+  } else if (forceThousands && rem > 0) {
+    parts.push('không nghìn');
+  }
+  if (rem > 0) {
+    parts.push(readUnder1000(rem, thousands > 0 || forceThousands));
+  }
+  return parts.join(' ');
+}
+
+function bigIntToViScale(val: bigint, rawDigits: string): string {
+  if (val === BigInt(0)) return 'không';
+  const tiers = ['', 'nghìn', 'triệu', 'tỷ', 'nghìn tỷ', 'triệu tỷ', 'tỷ tỷ'];
+  // Fallback cleanly if number exceeds highest tier (10^21 - 1)
+  if (rawDigits.length > tiers.length * 3) {
+    return readDigitsIndividually(rawDigits);
+  }
+
+  const groups: number[] = [];
+  let temp = val;
+  while (temp > BigInt(0)) {
+    groups.push(Number(temp % BigInt(1000)));
+    temp = temp / BigInt(1000);
+  }
+
+  const parts: string[] = [];
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const g = groups[i];
+    if (g === 0) continue;
+    const hasHigher = i < groups.length - 1;
+    const text = readUnder1000(g, hasHigher);
+    parts.push(tiers[i] ? `${text} ${tiers[i]}` : text);
+  }
+  return parts.join(' ');
+}
+
+function bigIntToCnScale(val: bigint, rawDigits: string): string {
+  if (val === BigInt(0)) return 'không';
+  const tiers = ['', 'vạn', 'ức', 'vạn ức', 'ức ức'];
+  // Fallback cleanly if number exceeds highest 4-digit tier (10^20 - 1)
+  if (rawDigits.length > tiers.length * 4) {
+    return readDigitsIndividually(rawDigits);
+  }
+
+  const groups: number[] = [];
+  let temp = val;
+  while (temp > BigInt(0)) {
+    groups.push(Number(temp % BigInt(10000)));
+    temp = temp / BigInt(10000);
+  }
+
+  const parts: string[] = [];
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const g = groups[i];
+    if (g === 0) continue;
+    const hasHigher = i < groups.length - 1;
+    const text = readUnder10000(g, hasHigher);
+    parts.push(tiers[i] ? `${text} ${tiers[i]}` : text);
+  }
+  return parts.join(' ');
+}
+
+// Convert standalone plain or thousand-separated integers for TTS according to selected number mode
+export function formatNumbersForTTS(text: string, mode: NumberPronunciationMode): string {
+  if (mode === 'digits' || !text) return text;
+
+  const chapterPrefixRe = /(?:chương|hồi|chapter|phần|tập|trang|mục|quyển)\s+$/i;
+  return text.replace(
+    /(?<!\d)(?:\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+)(?!\d)/g,
+    (match, offset: number, full: string) => {
+      const prevChar = offset > 0 ? full[offset - 1] : '';
+      const nextChar = offset + match.length < full.length ? full[offset + match.length] : '';
+      const rawDigits = match.replace(/[.,]/g, '');
+
+      // Skip decimals, dates, times, hyphenated ranges, and leading-zero codes
+      if (
+        (prevChar && /[.,/:\-]/.test(prevChar) && offset > 1 && /\d/.test(full[offset - 2])) ||
+        (nextChar && /[.,/:\-]/.test(nextChar) && offset + match.length + 1 < full.length && /\d/.test(full[offset + match.length + 1])) ||
+        (rawDigits.length > 1 && rawDigits.startsWith('0'))
+      ) {
+        return match;
+      }
+
+      // Preserve chapter/section numbers like "Chương 1171"
+      const before = full.slice(Math.max(0, offset - 20), offset);
+      if (chapterPrefixRe.test(before)) {
+        return match;
+      }
+
+      try {
+        const val = BigInt(rawDigits);
+        return mode === 'vi_scale' ? bigIntToViScale(val, rawDigits) : bigIntToCnScale(val, rawDigits);
+      } catch {
+        return readDigitsIndividually(rawDigits);
+      }
+    }
+  );
+}
+
 // Apply user pronunciation replacements ONLY to TTS input (case-insensitive whole-word)
 export function applyPronunciationRules(text: string, rules: PronunciationRule[]): string {
   if (!rules || rules.length === 0) return text;

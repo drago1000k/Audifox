@@ -6,7 +6,7 @@ import {
   Moon, Sun, BookOpen, Upload, Link2, RotateCcw,
   Timer, Download, Settings2, X, Check, AlertCircle, Loader2,
   List, Lock, ExternalLink, Zap, ClipboardPaste, BookMarked, ListOrdered,
-  LogIn, LogOut, Menu, PanelLeft, Crosshair, ArrowUp
+  LogIn, LogOut, Menu, PanelLeft, Crosshair, ArrowUp, MessageSquareWarning
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import BookmarkletModal from '@/components/BookmarkletModal';
@@ -14,6 +14,7 @@ import PronunciationModal from '@/components/PronunciationModal';
 import BookshelfModal from '@/components/BookshelfModal';
 import AuthModal from '@/components/AuthModal';
 import ReaderSidebar from '@/components/ReaderSidebar';
+import FeedbackModal from '@/components/FeedbackModal';
 import {
   subscribeAuth,
   signOutUser,
@@ -29,8 +30,10 @@ import {
   pitchToHz,
   estimateMinutes,
   applyPronunciationRules,
+  formatNumbersForTTS,
   detectSubChapters,
   PronunciationRule,
+  NumberPronunciationMode,
   SubChapterMarker,
 } from '@/lib/textUtils';
 import {
@@ -72,6 +75,7 @@ export default function AudiobookApp() {
   const [showPronunciation, setShowPronunciation] = useState(false);
   const [showBookshelf, setShowBookshelf] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -84,6 +88,9 @@ export default function AudiobookApp() {
   const [oledSleepMode, setOledSleepMode] = useState(false);
   const [pronunciationRules, setPronunciationRules] = useState<PronunciationRule[]>([]);
   const pronunciationRulesRef = useRef<PronunciationRule[]>([]);
+  const [numberMode, setNumberMode] = useState<NumberPronunciationMode>('digits');
+  const numberModeRef = useRef<NumberPronunciationMode>('digits');
+  numberModeRef.current = numberMode;
   const [bookshelfItems, setBookshelfItems] = useState<BookshelfEntry[]>([]);
   const [subChapters, setSubChapters] = useState<SubChapterMarker[]>([]);
   const [blacklistText, setBlacklistText] = useState('');
@@ -179,12 +186,52 @@ export default function AudiobookApp() {
   const contentRef = useRef<HTMLDivElement>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
 
-  // ========== THEME MANAGEMENT ==========
+  // ========== THEME & SETTINGS MANAGEMENT ==========
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('dark', 'sepia', 'light');
     root.classList.add(theme);
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      const savedMode = localStorage.getItem('audifox_number_mode');
+      if (savedMode === 'digits' || savedMode === 'vi_scale' || savedMode === 'cn_scale') {
+        setNumberMode(savedMode);
+        numberModeRef.current = savedMode;
+      }
+    } catch {}
+  }, []);
+
+  function handleNumberModeChange(next: NumberPronunciationMode) {
+    setNumberMode(next);
+    numberModeRef.current = next;
+    try {
+      localStorage.setItem('audifox_number_mode', next);
+    } catch {}
+    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
+    blobCache.current.clear();
+    fetchingRef.current.clear();
+    retryCount.current.clear();
+
+    const newGen = ++playbackGenRef.current;
+    activeAudioGenRef.current = -1;
+    stopWordHighlightLoop();
+    if (pauseTimerRef.current) {
+      clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    setIsSynthesizing(false);
+
+    if (isPlayingRef.current && chunksRef.current.length > 0) {
+      playChunkRef.current(currentChunkRef.current, newGen);
+    }
+  }
 
   // ========== INDEXEDDB RESUME (Offer Resume Banner Without Auto-Loading URL) ==========
   useEffect(() => {
@@ -897,7 +944,10 @@ export default function AudiobookApp() {
     const retries = retryCount.current.get(chunkIndex) || 0;
 
     try {
-      const spokenText = applyPronunciationRules(chunkText, pronunciationRulesRef.current);
+      const spokenText = formatNumbersForTTS(
+        applyPronunciationRules(chunkText, pronunciationRulesRef.current),
+        numberModeRef.current
+      );
       const res = await fetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1820,6 +1870,14 @@ export default function AudiobookApp() {
                 >
                   <Settings2 size={15} />
                 </button>
+                <button
+                  onClick={() => setShowFeedback(true)}
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors"
+                  title="Báo cáo / Góp ý"
+                  aria-label="Báo cáo / Góp ý"
+                >
+                  <MessageSquareWarning size={15} />
+                </button>
                 {playlist.length > 0 && (
                   <button
                     onClick={() => setShowPlaylist(!showPlaylist)}
@@ -1895,6 +1953,12 @@ export default function AudiobookApp() {
               >
                 {theme === 'dark' ? <Moon size={14} /> : theme === 'sepia' ? <BookOpen size={14} /> : <Sun size={14} />}
                 Theme: {theme === 'dark' ? 'Tối' : theme === 'sepia' ? 'Sepia' : 'Sáng'}
+              </button>
+              <button
+                onClick={() => { setShowMobileMenu(false); setShowFeedback(true); }}
+                className="col-span-2 px-3 py-2 rounded-xl border border-current/15 text-xs font-medium flex items-center justify-center gap-1.5"
+              >
+                <MessageSquareWarning size={14} className="text-[#A78BFA] shrink-0" /> Báo cáo / Góp ý
               </button>
               {chunks.length > 0 && (
                 <button
@@ -2073,6 +2137,37 @@ export default function AudiobookApp() {
               className={`px-3 py-1 rounded border ${panelClasses[theme]} text-sm`}>
               🚫 Danh sách đen
             </button>
+            {/* Number pronunciation mode + live preview */}
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-1.5 text-sm flex-wrap">
+                <span className="opacity-60">Đọc số</span>
+                {(
+                  [
+                    { id: 'digits', label: 'Từng số' },
+                    { id: 'vi_scale', label: 'Triệu - Tỷ' },
+                    { id: 'cn_scale', label: 'Vạn - Ức' },
+                  ] as { id: NumberPronunciationMode; label: string }[]
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleNumberModeChange(opt.id)}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                      numberMode === opt.id
+                        ? 'bg-[#8B5CF6] text-white border-[#8B5CF6]'
+                        : 'border-current/15 hover:border-[#8B5CF6]/50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] opacity-65">
+                {numberMode === 'digits'
+                  ? 'Ví dụ: 150.000 → đọc mặc định từng số'
+                  : `Ví dụ: 150.000 → ${formatNumbersForTTS('150.000', numberMode)}`}
+              </span>
+            </div>
             {/* Pronunciation Dictionary */}
             <button onClick={() => setShowPronunciation(true)}
               className={`px-3 py-1 rounded border ${panelClasses[theme]} text-sm flex items-center gap-1.5`}>
@@ -2080,6 +2175,14 @@ export default function AudiobookApp() {
               {pronunciationRules.length > 0 && (
                 <span className="px-1.5 rounded-full bg-indigo-600 text-white text-xs">{pronunciationRules.length}</span>
               )}
+            </button>
+            {/* Feedback / Bug Report */}
+            <button
+              type="button"
+              onClick={() => setShowFeedback(true)}
+              className={`px-3 py-1 rounded border ${panelClasses[theme]} text-sm flex items-center gap-1.5 hover:border-[#8B5CF6]/60`}
+            >
+              <MessageSquareWarning size={14} className="text-[#A78BFA]" /> Báo cáo / Góp ý
             </button>
           </div>
         </div>
@@ -2683,6 +2786,16 @@ export default function AudiobookApp() {
       <AuthModal
         isOpen={showAuthModal}
         onClose={() => setShowAuthModal(false)}
+        theme={theme}
+      />
+
+      {/* ===== FEEDBACK / BUG REPORT MODAL ===== */}
+      <FeedbackModal
+        isOpen={showFeedback}
+        onClose={() => setShowFeedback(false)}
+        currentTitle={title}
+        currentUrl={urlInput}
+        defaultEmail={user?.email || ''}
         theme={theme}
       />
 
