@@ -56,8 +56,14 @@ type FontFamily = 'sans' | 'serif' | 'mono';
 type SleepTimerOption = 'none' | '15' | '30' | '60' | 'chapter';
 
 const VOICES = [
-  { id: 'vi-VN-HoaiMyNeural', label: 'Hoài My (Nữ)' },
-  { id: 'vi-VN-NamMinhNeural', label: 'Nam Minh (Nam)' },
+  { id: 'vi-VN-HoaiMyNeural', label: '[VI] Hoài My (Nữ)' },
+  { id: 'vi-VN-NamMinhNeural', label: '[VI] Nam Minh (Nam)' },
+  { id: 'en-US-AriaNeural', label: '[EN] Aria (Nữ)' },
+  { id: 'en-US-JennyNeural', label: '[EN] Jenny (Nữ)' },
+  { id: 'en-US-GuyNeural', label: '[EN] Guy (Nam)' },
+  { id: 'en-US-AndrewNeural', label: '[EN] Andrew (Nam)' },
+  { id: 'en-GB-SoniaNeural', label: '[EN-UK] Sonia (Nữ)' },
+  { id: 'en-GB-RyanNeural', label: '[EN-UK] Ryan (Nam)' },
 ];
 
 const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
@@ -70,6 +76,7 @@ export default function AudiobookApp() {
   const [fontSize, setFontSize] = useState(18);
   const [fontFamily, setFontFamily] = useState<FontFamily>('serif');
   const [showSettings, setShowSettings] = useState(false);
+  const [showCustomize, setShowCustomize] = useState(false);
   const [showBlacklist, setShowBlacklist] = useState(false);
   const [showBookmarklet, setShowBookmarklet] = useState(false);
   const [showPronunciation, setShowPronunciation] = useState(false);
@@ -91,9 +98,15 @@ export default function AudiobookApp() {
   const [numberMode, setNumberMode] = useState<NumberPronunciationMode>('digits');
   const numberModeRef = useRef<NumberPronunciationMode>('digits');
   numberModeRef.current = numberMode;
+  const [pauseMode, setPauseMode] = useState<'paused' | 'continuous'>('paused');
+  const pauseModeRef = useRef<'paused' | 'continuous'>('paused');
+  pauseModeRef.current = pauseMode;
   const [bookshelfItems, setBookshelfItems] = useState<BookshelfEntry[]>([]);
   const [subChapters, setSubChapters] = useState<SubChapterMarker[]>([]);
   const [blacklistText, setBlacklistText] = useState('');
+  const [blacklistEnabled, setBlacklistEnabled] = useState(true);
+  const blacklistEnabledRef = useRef(true);
+  blacklistEnabledRef.current = blacklistEnabled;
   const [inputMode, setInputMode] = useState<'url' | 'text'>('url');
   const [urlInput, setUrlInput] = useState('');
   const [pastedText, setPastedText] = useState('');
@@ -197,13 +210,92 @@ export default function AudiobookApp() {
 
   useEffect(() => {
     try {
+      const savedVoice = localStorage.getItem('audifox_voice');
+      if (savedVoice && VOICES.some((v) => v.id === savedVoice)) {
+        setVoice(savedVoice);
+        voiceRef.current = savedVoice;
+      }
       const savedMode = localStorage.getItem('audifox_number_mode');
       if (savedMode === 'digits' || savedMode === 'vi_scale' || savedMode === 'cn_scale') {
         setNumberMode(savedMode);
         numberModeRef.current = savedMode;
       }
+      const savedPause = localStorage.getItem('audifox_pause_mode');
+      if (savedPause === 'paused' || savedPause === 'continuous') {
+        setPauseMode(savedPause);
+        pauseModeRef.current = savedPause;
+      }
+      const savedFontSize = localStorage.getItem('audifox_font_size');
+      if (savedFontSize) {
+        const parsedSize = parseInt(savedFontSize, 10);
+        if (parsedSize >= 13 && parsedSize <= 28) setFontSize(parsedSize);
+      }
+      const savedFontFamily = localStorage.getItem('audifox_font_family');
+      if (savedFontFamily === 'sans' || savedFontFamily === 'serif' || savedFontFamily === 'mono') {
+        setFontFamily(savedFontFamily);
+      }
+      const savedAutoScroll = localStorage.getItem('audifox_auto_scroll');
+      if (savedAutoScroll === '0' || savedAutoScroll === '1') {
+        setAutoScrollEnabled(savedAutoScroll === '1');
+      }
+      const savedBlacklistEnabled = localStorage.getItem('audifox_blacklist_enabled');
+      if (savedBlacklistEnabled === '0' || savedBlacklistEnabled === '1') {
+        const en = savedBlacklistEnabled === '1';
+        setBlacklistEnabled(en);
+        blacklistEnabledRef.current = en;
+      }
     } catch {}
   }, []);
+
+  function handleFontSizeChange(next: number) {
+    const clamped = Math.max(13, Math.min(28, next));
+    setFontSize(clamped);
+    try {
+      localStorage.setItem('audifox_font_size', String(clamped));
+    } catch {}
+  }
+
+  function handleFontFamilyChange(next: FontFamily) {
+    setFontFamily(next);
+    try {
+      localStorage.setItem('audifox_font_family', next);
+    } catch {}
+  }
+
+  function handleAutoScrollChange(next: boolean) {
+    setAutoScrollEnabled(next);
+    try {
+      localStorage.setItem('audifox_auto_scroll', next ? '1' : '0');
+    } catch {}
+  }
+
+  function handleBlacklistEnabledChange(next: boolean) {
+    setBlacklistEnabled(next);
+    blacklistEnabledRef.current = next;
+    try {
+      localStorage.setItem('audifox_blacklist_enabled', next ? '1' : '0');
+    } catch {}
+    if (content) {
+      processContent(content, currentChunkRef.current, title, next);
+    }
+  }
+
+  function handleResetCustomizeDefaults() {
+    handleFontSizeChange(18);
+    handleFontFamilyChange('serif');
+    handleNumberModeChange('digits');
+    handlePauseModeChange('paused');
+    handleAutoScrollChange(true);
+    handleBlacklistEnabledChange(true);
+  }
+
+  function handlePauseModeChange(next: 'paused' | 'continuous') {
+    setPauseMode(next);
+    pauseModeRef.current = next;
+    try {
+      localStorage.setItem('audifox_pause_mode', next);
+    } catch {}
+  }
 
   function handleNumberModeChange(next: NumberPronunciationMode) {
     setNumberMode(next);
@@ -355,11 +447,33 @@ export default function AudiobookApp() {
   function handleSavePronunciationRules(next: PronunciationRule[]) {
     setPronunciationRules(next);
     pronunciationRulesRef.current = next;
-    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
-    blobCache.current.clear(); // clear cached TTS blobs so new rules apply immediately
     try {
       localStorage.setItem('audifox_pronunciation_rules', JSON.stringify(next));
     } catch {}
+
+    blobCache.current.forEach((url) => URL.revokeObjectURL(url));
+    blobCache.current.clear(); // clear cached TTS blobs so new rules apply immediately
+    fetchingRef.current.clear();
+    retryCount.current.clear();
+    abortInflightTtsRequests();
+
+    const newGen = ++playbackGenRef.current;
+    activeAudioGenRef.current = -1;
+    stopWordHighlightLoop();
+    if (pauseTimerRef.current) {
+      clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    setIsSynthesizing(false);
+
+    if (isPlayingRef.current && chunksRef.current.length > 0) {
+      playChunkRef.current(currentChunkRef.current, newGen);
+    }
   }
 
   async function handleResumeBookshelf(entry: BookshelfEntry) {
@@ -420,8 +534,13 @@ export default function AudiobookApp() {
   }
 
   // ========== CONTENT PROCESSING ==========
-  function processContent(text: string, startChunk = 0, chapterTitle = ''): number {
-    const blacklist = blacklistText.split('\n').filter(Boolean);
+  function processContent(
+    text: string,
+    startChunk = 0,
+    chapterTitle = '',
+    useBlacklist = blacklistEnabledRef.current
+  ): number {
+    const blacklist = useBlacklist ? blacklistText.split('\n').filter(Boolean) : [];
     const clean = sanitizeNovelText(text, blacklist);
     const newParagraphs = splitIntoParagraphs(clean);
     const {
@@ -922,9 +1041,9 @@ export default function AudiobookApp() {
 
   // ========== TTS / AUDIO ENGINE ==========
   function buildSpokenSegment(chunkText: string): string {
-    return formatNumbersForTTS(
-      applyPronunciationRules(chunkText, pronunciationRulesRef.current),
-      numberModeRef.current
+    return applyPronunciationRules(
+      formatNumbersForTTS(chunkText, numberModeRef.current),
+      pronunciationRulesRef.current
     );
   }
 
@@ -1277,8 +1396,8 @@ export default function AudiobookApp() {
       blobUrl = await fetchAudioBlob(index, c[index]);
       prefetchChunks(index + 1);
 
-      // 1.5s natural pause before reading the chapter title
-      if (index === 0 && hasTitleChunkRef.current) {
+      // 1.5s natural pause before reading the chapter title (skipped in continuous mode)
+      if (index === 0 && hasTitleChunkRef.current && pauseModeRef.current === 'paused') {
         await new Promise<void>((resolve) => {
           pauseTimerRef.current = setTimeout(resolve, 1500);
         });
@@ -1571,6 +1690,10 @@ export default function AudiobookApp() {
       if (isPlayingRef.current) {
         const gen = playbackGenRef.current;
         const nextIdx = finishedIdx + 1;
+        if (pauseModeRef.current === 'continuous') {
+          playChunkRef.current(nextIdx, gen);
+          return;
+        }
         // 1.5s natural pause after reading the chapter title
         if (finishedIdx === 0 && hasTitleChunkRef.current) {
           pauseTimerRef.current = setTimeout(() => {
@@ -1579,15 +1702,19 @@ export default function AudiobookApp() {
             }
           }, 1500);
         } else {
-          // Brief ~100ms natural sentence pause when next segment is already cached
+          // Natural pause: ~150ms between sentences, ~350ms at paragraph breaks (when next segment is cached)
           const nextChunkText = chunksRef.current[nextIdx];
           const nextKey = nextChunkText ? makeTtsCacheKey(buildSpokenSegment(nextChunkText)) : '';
           if (nextKey && blobCache.current.has(nextKey)) {
+            const isParagraphBreak =
+              (chunkToParagraphRef.current[finishedIdx] ?? -1) !==
+              (chunkToParagraphRef.current[nextIdx] ?? -1);
+            const delayMs = isParagraphBreak ? 350 : 150;
             pauseTimerRef.current = setTimeout(() => {
               if (isPlayingRef.current && gen === playbackGenRef.current) {
                 playChunkRef.current(nextIdx, gen);
               }
-            }, 100);
+            }, delayMs);
           } else {
             playChunkRef.current(nextIdx, gen);
           }
@@ -1879,9 +2006,9 @@ export default function AudiobookApp() {
                   )}
                 </button>
                 <button
-                  onClick={() => setShowSettings(!showSettings)}
+                  onClick={() => setShowCustomize(true)}
                   className={`p-2 rounded-xl border ${panelClasses[theme]}`}
-                  title="Cài đặt"
+                  title="Tùy chỉnh đọc"
                 >
                   <Settings2 size={16} />
                 </button>
@@ -1942,9 +2069,9 @@ export default function AudiobookApp() {
                   {theme === 'dark' ? <Sun size={15} /> : theme === 'sepia' ? <BookOpen size={15} /> : <Moon size={15} />}
                 </button>
                 <button
-                  onClick={() => setShowSettings(!showSettings)}
-                  className={`p-1.5 rounded-lg hover:bg-white/10 transition-colors ${showSettings ? 'text-[#8B5CF6]' : ''}`}
-                  title="Cài đặt & Từ điển"
+                  onClick={() => setShowCustomize(true)}
+                  className={`p-1.5 rounded-lg hover:bg-white/10 transition-colors ${showCustomize ? 'text-[#8B5CF6]' : ''}`}
+                  title="Tùy chỉnh đọc"
                 >
                   <Settings2 size={15} />
                 </button>
@@ -2184,41 +2311,89 @@ export default function AudiobookApp() {
         </div>
       </header>
 
-      {/* ===== SETTINGS PANEL ===== */}
-      {showSettings && (
-        <div className={`border-b ${panelClasses[theme]}`}>
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3 flex flex-wrap gap-3 sm:gap-4 items-center">
-            {/* Font size */}
-            <div className="flex items-center gap-2 text-sm">
-              <span className="opacity-60">Cỡ chữ</span>
-              <button onClick={() => setFontSize(s => Math.max(13, s - 1))} className="px-2 py-0.5 rounded border text-xs">−</button>
-              <span>{fontSize}px</span>
-              <button onClick={() => setFontSize(s => Math.min(28, s + 1))} className="px-2 py-0.5 rounded border text-xs">+</button>
+      {/* ===== TÙY CHỈNH ĐỌC MODAL (SINGLE UNIFIED POPUP, NO EXTRA STRIP) ===== */}
+      {showCustomize && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+          onClick={() => setShowCustomize(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full sm:max-w-md max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border p-4 sm:p-6 shadow-2xl space-y-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6 ${
+              theme === 'dark'
+                ? 'bg-[#1D1F2E] border-white/10 text-[#F3F4F6]'
+                : theme === 'sepia'
+                  ? 'bg-amber-50 border-amber-300 text-amber-950'
+                  : 'bg-white border-gray-200 text-gray-900'
+            }`}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-current/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Settings2 size={18} className="text-[#8B5CF6]" />
+                <h3 className="font-bold text-base sm:text-lg tracking-tight">Tùy chỉnh đọc</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCustomize(false)}
+                className="p-2 rounded-full hover:bg-white/10 opacity-75 hover:opacity-100 min-h-[36px] min-w-[36px] flex items-center justify-center"
+                aria-label="Đóng tùy chỉnh đọc"
+              >
+                <X size={18} />
+              </button>
             </div>
-            {/* Font family */}
-            <div className="flex items-center gap-2 text-sm">
-              <span className="opacity-60">Font</span>
-              {(['sans', 'serif', 'mono'] as FontFamily[]).map(f => (
-                <button key={f} onClick={() => setFontFamily(f)}
-                  className={`px-2 py-0.5 rounded border text-xs ${fontFamily === f ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}>
-                  {f === 'sans' ? 'Sans' : f === 'serif' ? 'Serif' : 'Mono'}
+
+            {/* Cỡ chữ */}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold opacity-75">Cỡ chữ</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleFontSizeChange(fontSize - 1)}
+                  className="min-h-[36px] min-w-[36px] px-2.5 rounded-lg border border-current/15 text-sm font-semibold hover:border-[#8B5CF6]/60 transition-colors"
+                  aria-label="Giảm cỡ chữ"
+                >
+                  −
                 </button>
-              ))}
+                <span className="tabular-nums w-12 text-center text-sm font-semibold">
+                  {fontSize}px
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleFontSizeChange(fontSize + 1)}
+                  className="min-h-[36px] min-w-[36px] px-2.5 rounded-lg border border-current/15 text-sm font-semibold hover:border-[#8B5CF6]/60 transition-colors"
+                  aria-label="Tăng cỡ chữ"
+                >
+                  +
+                </button>
+              </div>
             </div>
-            {/* Auto scroll */}
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input type="checkbox" checked={autoScrollEnabled} onChange={e => setAutoScrollEnabled(e.target.checked)} />
-              <span className="opacity-80">Cuộn tự động</span>
-            </label>
-            {/* Blacklist */}
-            <button onClick={() => setShowBlacklist(true)}
-              className={`px-3 py-1 rounded border ${panelClasses[theme]} text-sm`}>
-              🚫 Danh sách đen
-            </button>
-            {/* Number pronunciation mode + live preview */}
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1.5 text-sm flex-wrap">
-                <span className="opacity-60">Đọc số</span>
+
+            {/* Font chữ */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold opacity-75">Font chữ</div>
+              <div className="grid grid-cols-3 gap-2">
+                {(['sans', 'serif', 'mono'] as FontFamily[]).map(f => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => handleFontFamilyChange(f)}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                      fontFamily === f
+                        ? 'bg-[#8B5CF6] text-white border-[#8B5CF6]'
+                        : 'border-current/15 hover:border-[#8B5CF6]/50'
+                    }`}
+                  >
+                    {f === 'sans' ? 'Sans' : f === 'serif' ? 'Serif' : 'Mono'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Quy tắc đọc số */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold opacity-75">Quy tắc đọc số</div>
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
                     { id: 'digits', label: 'Từng số' },
@@ -2230,7 +2405,7 @@ export default function AudiobookApp() {
                     key={opt.id}
                     type="button"
                     onClick={() => handleNumberModeChange(opt.id)}
-                    className={`px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors ${
+                    className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
                       numberMode === opt.id
                         ? 'bg-[#8B5CF6] text-white border-[#8B5CF6]'
                         : 'border-current/15 hover:border-[#8B5CF6]/50'
@@ -2240,28 +2415,108 @@ export default function AudiobookApp() {
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] opacity-65">
+              <p className="text-[11px] opacity-65">
                 {numberMode === 'digits'
                   ? 'Ví dụ: 150.000 → đọc mặc định từng số'
                   : `Ví dụ: 150.000 → ${formatNumbersForTTS('150.000', numberMode)}`}
-              </span>
+              </p>
             </div>
-            {/* Pronunciation Dictionary */}
-            <button onClick={() => setShowPronunciation(true)}
-              className={`px-3 py-1 rounded border ${panelClasses[theme]} text-sm flex items-center gap-1.5`}>
-              🗣 Từ điển phát âm
-              {pronunciationRules.length > 0 && (
-                <span className="px-1.5 rounded-full bg-indigo-600 text-white text-xs">{pronunciationRules.length}</span>
-              )}
-            </button>
-            {/* Feedback / Bug Report */}
-            <button
-              type="button"
-              onClick={() => setShowFeedback(true)}
-              className={`px-3 py-1 rounded border ${panelClasses[theme]} text-sm flex items-center gap-1.5 hover:border-[#8B5CF6]/60`}
-            >
-              <MessageSquareWarning size={14} className="text-[#A78BFA]" /> Báo cáo / Góp ý
-            </button>
+
+            {/* Ngắt nghỉ */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold opacity-75">Ngắt nghỉ</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: 'paused', label: 'Có ngắt quãng' },
+                    { id: 'continuous', label: 'Không ngắt quãng' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handlePauseModeChange(opt.id)}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                      pauseMode === opt.id
+                        ? 'bg-[#8B5CF6] text-white border-[#8B5CF6]'
+                        : 'border-current/15 hover:border-[#8B5CF6]/50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Toggles: Cuộn tự động & Bật danh sách đen */}
+            <div className="space-y-2 pt-1 border-t border-current/10">
+              <label className="flex items-center justify-between gap-3 py-1 cursor-pointer select-none">
+                <span className="text-xs font-medium">Cuộn tự động</span>
+                <input
+                  type="checkbox"
+                  checked={autoScrollEnabled}
+                  onChange={(e) => handleAutoScrollChange(e.target.checked)}
+                  className="w-4 h-4 accent-[#8B5CF6]"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 py-1 cursor-pointer select-none">
+                <span className="text-xs font-medium">Bật danh sách đen</span>
+                <input
+                  type="checkbox"
+                  checked={blacklistEnabled}
+                  onChange={(e) => handleBlacklistEnabledChange(e.target.checked)}
+                  className="w-4 h-4 accent-[#8B5CF6]"
+                />
+              </label>
+            </div>
+
+            {/* Secondary Modals: Danh sách đen, Từ điển phát âm, Báo cáo / Góp ý */}
+            <div className="flex flex-wrap gap-2 pt-1 border-t border-current/10">
+              <button
+                type="button"
+                onClick={() => { setShowCustomize(false); setShowBlacklist(true); }}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelClasses[theme]} text-xs font-medium hover:border-[#8B5CF6]/60`}
+              >
+                🚫 Danh sách đen
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowCustomize(false); setShowPronunciation(true); }}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelClasses[theme]} text-xs font-medium flex items-center gap-1.5 hover:border-[#8B5CF6]/60`}
+              >
+                <span>🗣 Từ điển phát âm</span>
+                {pronunciationRules.length > 0 && (
+                  <span className="px-1.5 rounded-full bg-[#8B5CF6] text-white text-[10px]">
+                    {pronunciationRules.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setShowCustomize(false); setShowFeedback(true); }}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelClasses[theme]} text-xs font-medium flex items-center gap-1.5 hover:border-[#8B5CF6]/60`}
+              >
+                <MessageSquareWarning size={14} className="text-[#A78BFA]" /> Báo cáo / Góp ý
+              </button>
+            </div>
+
+            {/* Footer: Mặc định & Đóng */}
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-current/10">
+              <button
+                type="button"
+                onClick={handleResetCustomizeDefaults}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl border border-current/15 text-xs font-medium flex items-center gap-1.5 hover:border-[#8B5CF6]/60 hover:text-[#A78BFA] transition-colors"
+              >
+                <RotateCcw size={13} /> Mặc định
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCustomize(false)}
+                className="min-h-[40px] px-5 py-2 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-xs font-semibold transition-colors"
+              >
+                Xong
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2729,6 +2984,25 @@ export default function AudiobookApp() {
                     <option value="chapter">Hết chương</option>
                   </select>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handlePauseModeChange(pauseMode === 'paused' ? 'continuous' : 'paused')
+                  }
+                  className={`min-h-[36px] text-xs px-2.5 py-1 rounded-lg border transition-colors ${
+                    pauseMode === 'continuous'
+                      ? 'bg-[#8B5CF6]/20 border-[#8B5CF6]/60 text-[#C4B5FD]'
+                      : `${panelClasses[theme]} hover:border-[#8B5CF6]/60`
+                  }`}
+                  title={
+                    pauseMode === 'paused'
+                      ? 'Có ngắt quãng (~150ms câu / ~350ms đoạn) — nhấn để chuyển Không ngắt quãng'
+                      : 'Không ngắt quãng (liên tục) — nhấn để chuyển Có ngắt quãng'
+                  }
+                >
+                  {pauseMode === 'paused' ? 'Có ngắt quãng' : 'Không ngắt quãng'}
+                </button>
 
                 <button
                   onClick={() => setShowPronunciation(true)}

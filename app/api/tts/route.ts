@@ -6,6 +6,12 @@ export const maxDuration = 25;
 const VOICES = [
   'vi-VN-HoaiMyNeural',
   'vi-VN-NamMinhNeural',
+  'en-US-AriaNeural',
+  'en-US-JennyNeural',
+  'en-US-GuyNeural',
+  'en-US-AndrewNeural',
+  'en-GB-SoniaNeural',
+  'en-GB-RyanNeural',
 ];
 
 function escapeSSML(text: string): string {

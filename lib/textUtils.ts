@@ -228,12 +228,53 @@ function bigIntToCnScale(val: bigint, rawDigits: string): string {
   return parts.join(' ');
 }
 
-// Convert standalone plain or thousand-separated integers for TTS according to selected number mode
-export function formatNumbersForTTS(text: string, mode: NumberPronunciationMode): string {
-  if (mode === 'digits' || !text) return text;
+function formatIntegerByMode(rawDigits: string, mode: NumberPronunciationMode): string {
+  if (mode === 'digits') return rawDigits;
+  try {
+    const val = BigInt(rawDigits);
+    return mode === 'vi_scale' ? bigIntToViScale(val, rawDigits) : bigIntToCnScale(val, rawDigits);
+  } catch {
+    return readDigitsIndividually(rawDigits);
+  }
+}
 
+// Convert percentages and standalone integers for TTS according to selected number mode
+export function formatNumbersForTTS(text: string, mode: NumberPronunciationMode): string {
+  if (!text) return text;
+
+  // 1. Always convert percentages (e.g., 50%, 12.5%, 12,5%, 100 %, 100.000%) before any symbol stripping
+  const withPercentages = text.replace(
+    /(?<!\d)(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?)\s*%/g,
+    (_match, numToken: string) => {
+      const isThousandGrouped =
+        /^\d{1,3}(?:\.\d{3})+$/.test(numToken) || /^\d{1,3}(?:,\d{3})+$/.test(numToken);
+
+      if (isThousandGrouped) {
+        const cleanInt = numToken.replace(/[.,]/g, '');
+        return `${formatIntegerByMode(cleanInt, mode)} phần trăm`;
+      }
+
+      const sepMatch = /^(\d+)[.,](\d+)$/.exec(numToken);
+      if (sepMatch) {
+        const intPart = sepMatch[1];
+        const fracPart = sepMatch[2];
+        const spokenInt = formatIntegerByMode(intPart, mode);
+        const spokenFrac =
+          fracPart.length > 1 && fracPart.startsWith('0')
+            ? readDigitsIndividually(fracPart)
+            : formatIntegerByMode(fracPart, mode);
+        return `${spokenInt} phẩy ${spokenFrac} phần trăm`;
+      }
+
+      return `${formatIntegerByMode(numToken, mode)} phần trăm`;
+    }
+  );
+
+  if (mode === 'digits') return withPercentages;
+
+  // 2. Convert remaining standalone plain or thousand-separated integers
   const chapterPrefixRe = /(?:chương|hồi|chapter|phần|tập|trang|mục|quyển)\s+$/i;
-  return text.replace(
+  return withPercentages.replace(
     /(?<!\d)(?:\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+)(?!\d)/g,
     (match, offset: number, full: string) => {
       const prevChar = offset > 0 ? full[offset - 1] : '';
@@ -255,12 +296,7 @@ export function formatNumbersForTTS(text: string, mode: NumberPronunciationMode)
         return match;
       }
 
-      try {
-        const val = BigInt(rawDigits);
-        return mode === 'vi_scale' ? bigIntToViScale(val, rawDigits) : bigIntToCnScale(val, rawDigits);
-      } catch {
-        return readDigitsIndividually(rawDigits);
-      }
+      return formatIntegerByMode(rawDigits, mode);
     }
   );
 }
