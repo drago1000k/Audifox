@@ -295,6 +295,9 @@ export default function AudiobookApp() {
     try {
       localStorage.setItem('audifox_pause_mode', next);
     } catch {}
+    console.debug(
+      `[Audifox PauseMode] ${next} (${next === 'continuous' ? '0ms gap' : '350ms sentence / 700ms paragraph'})`
+    );
   }
 
   function handleNumberModeChange(next: NumberPronunciationMode) {
@@ -1691,33 +1694,32 @@ export default function AudiobookApp() {
         const gen = playbackGenRef.current;
         const nextIdx = finishedIdx + 1;
         if (pauseModeRef.current === 'continuous') {
+          console.debug(`[Audifox Transition] mode=continuous delay=0ms (${finishedIdx} -> ${nextIdx})`);
           playChunkRef.current(nextIdx, gen);
           return;
         }
         // 1.5s natural pause after reading the chapter title
         if (finishedIdx === 0 && hasTitleChunkRef.current) {
+          console.debug(`[Audifox Transition] mode=paused delay=1500ms (title -> ${nextIdx})`);
           pauseTimerRef.current = setTimeout(() => {
             if (isPlayingRef.current && gen === playbackGenRef.current) {
               playChunkRef.current(nextIdx, gen);
             }
           }, 1500);
         } else {
-          // Natural pause: ~150ms between sentences, ~350ms at paragraph breaks (when next segment is cached)
-          const nextChunkText = chunksRef.current[nextIdx];
-          const nextKey = nextChunkText ? makeTtsCacheKey(buildSpokenSegment(nextChunkText)) : '';
-          if (nextKey && blobCache.current.has(nextKey)) {
-            const isParagraphBreak =
-              (chunkToParagraphRef.current[finishedIdx] ?? -1) !==
-              (chunkToParagraphRef.current[nextIdx] ?? -1);
-            const delayMs = isParagraphBreak ? 350 : 150;
-            pauseTimerRef.current = setTimeout(() => {
-              if (isPlayingRef.current && gen === playbackGenRef.current) {
-                playChunkRef.current(nextIdx, gen);
-              }
-            }, delayMs);
-          } else {
-            playChunkRef.current(nextIdx, gen);
-          }
+          // Clear natural breathing pause: ~350ms between sentences, ~700ms at paragraph breaks
+          const isParagraphBreak =
+            (chunkToParagraphRef.current[finishedIdx] ?? -1) !==
+            (chunkToParagraphRef.current[nextIdx] ?? -1);
+          const delayMs = isParagraphBreak ? 700 : 350;
+          console.debug(
+            `[Audifox Transition] mode=paused delay=${delayMs}ms (${isParagraphBreak ? 'paragraph' : 'sentence'}: ${finishedIdx} -> ${nextIdx})`
+          );
+          pauseTimerRef.current = setTimeout(() => {
+            if (isPlayingRef.current && gen === playbackGenRef.current) {
+              playChunkRef.current(nextIdx, gen);
+            }
+          }, delayMs);
         }
       }
     };
@@ -2987,6 +2989,7 @@ export default function AudiobookApp() {
 
                 <button
                   type="button"
+                  data-pause-mode={pauseMode}
                   onClick={() =>
                     handlePauseModeChange(pauseMode === 'paused' ? 'continuous' : 'paused')
                   }
@@ -2997,8 +3000,8 @@ export default function AudiobookApp() {
                   }`}
                   title={
                     pauseMode === 'paused'
-                      ? 'Có ngắt quãng (~150ms câu / ~350ms đoạn) — nhấn để chuyển Không ngắt quãng'
-                      : 'Không ngắt quãng (liên tục) — nhấn để chuyển Có ngắt quãng'
+                      ? 'Có ngắt quãng (~350ms câu / ~700ms đoạn) — nhấn để chuyển Không ngắt quãng'
+                      : 'Không ngắt quãng (0ms liên tục) — nhấn để chuyển Có ngắt quãng'
                   }
                 >
                   {pauseMode === 'paused' ? 'Có ngắt quãng' : 'Không ngắt quãng'}
