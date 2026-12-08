@@ -176,7 +176,9 @@ export default function AudiobookApp() {
   const hasTitleChunkRef = useRef(false);
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const watchdogAttemptsRef = useRef<Map<number, number>>(new Map());
+  const segmentRetryAttemptsRef = useRef<Map<number, number>>(new Map());
   const playRequestIdRef = useRef(0);
   const activeAudioGenRef = useRef(-1);
   const activeAudioChunkRef = useRef(-1);
@@ -320,6 +322,7 @@ export default function AudiobookApp() {
     fetchingRef.current.clear();
     chunkDurationsRef.current.clear();
     watchdogAttemptsRef.current.clear();
+    segmentRetryAttemptsRef.current.clear();
     setCalibratedCharsPerMin(null);
     retryCount.current.clear();
 
@@ -334,6 +337,10 @@ export default function AudiobookApp() {
     if (playbackWatchdogRef.current) {
       clearTimeout(playbackWatchdogRef.current);
       playbackWatchdogRef.current = null;
+    }
+    if (speechFallbackTimerRef.current) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -493,6 +500,10 @@ export default function AudiobookApp() {
       clearTimeout(playbackWatchdogRef.current);
       playbackWatchdogRef.current = null;
     }
+    if (speechFallbackTimerRef.current) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -606,6 +617,7 @@ export default function AudiobookApp() {
     fetchingRef.current.clear();
     chunkDurationsRef.current.clear();
     watchdogAttemptsRef.current.clear();
+    segmentRetryAttemptsRef.current.clear();
     setCalibratedCharsPerMin(null);
     retryCount.current.clear();
     nextChapterRef.current = null;
@@ -798,6 +810,7 @@ export default function AudiobookApp() {
     setIsSynthesizing(false);
     setPlaybackStatus('');
     watchdogAttemptsRef.current.clear();
+    segmentRetryAttemptsRef.current.clear();
     setAutoplayBlocked(false);
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
@@ -806,6 +819,10 @@ export default function AudiobookApp() {
     if (playbackWatchdogRef.current) {
       clearTimeout(playbackWatchdogRef.current);
       playbackWatchdogRef.current = null;
+    }
+    if (speechFallbackTimerRef.current) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -822,6 +839,7 @@ export default function AudiobookApp() {
     fetchingRef.current.clear();
     chunkDurationsRef.current.clear();
     watchdogAttemptsRef.current.clear();
+    segmentRetryAttemptsRef.current.clear();
     setCalibratedCharsPerMin(null);
     retryCount.current.clear();
     currentChunkRef.current = 0;
@@ -1239,8 +1257,13 @@ export default function AudiobookApp() {
       clearTimeout(playbackWatchdogRef.current);
       playbackWatchdogRef.current = null;
     }
+    if (speechFallbackTimerRef.current) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
+    }
     chunkDurationsRef.current.clear();
     watchdogAttemptsRef.current.clear();
+    segmentRetryAttemptsRef.current.clear();
     setCalibratedCharsPerMin(null);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -1495,12 +1518,16 @@ export default function AudiobookApp() {
         voices.find((v) => v.lang.toLowerCase() === 'vi-vn') ||
         voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
       if (!viVoice) {
-        // Never fall back to an English or non-Vietnamese voice
+        // Never fall back to an English or non-Vietnamese voice, and never hang
         return false;
       }
 
       const spokenText = buildSpokenSegment(chunkText);
       window.speechSynthesis.cancel();
+      if (speechFallbackTimerRef.current) {
+        clearTimeout(speechFallbackTimerRef.current);
+        speechFallbackTimerRef.current = null;
+      }
 
       const utterance = new SpeechSynthesisUtterance(spokenText);
       utterance.voice = viVoice;
@@ -1508,21 +1535,38 @@ export default function AudiobookApp() {
       utterance.rate = Math.max(0.5, Math.min(2, speedRef.current));
       utterance.volume = Math.max(0, Math.min(1, volume));
 
-      utterance.onend = () => {
+      let finished = false;
+      const finishFallback = () => {
+        if (finished) return;
+        finished = true;
+        if (speechFallbackTimerRef.current) {
+          clearTimeout(speechFallbackTimerRef.current);
+          speechFallbackTimerRef.current = null;
+        }
         if (!isPlayingRef.current || gen !== playRequestIdRef.current) return;
         scheduleNextSegmentAfterEnd(index, gen);
       };
+
+      utterance.onend = finishFallback;
       utterance.onerror = (ev) => {
-        if (gen !== playRequestIdRef.current || !isPlayingRef.current) return;
-        if (ev.error === 'canceled' || ev.error === 'interrupted') return;
-        // Never unexpectedly stop mid-chapter; retry same segment after brief backoff
-        setFetchError('Âm thanh gặp sự cố tạm thời — đang thử lại đoạn hiện tại...');
-        pauseTimerRef.current = setTimeout(() => {
-          if (isPlayingRef.current && gen === playRequestIdRef.current) {
-            playChunkRef.current(index, gen);
+        if (ev.error === 'canceled' || ev.error === 'interrupted') {
+          if (speechFallbackTimerRef.current) {
+            clearTimeout(speechFallbackTimerRef.current);
+            speechFallbackTimerRef.current = null;
           }
-        }, 1200);
+          return;
+        }
+        finishFallback();
       };
+
+      const maxWaitMs = Math.max(4000, Math.min(20000, Math.round((spokenText.length * 140) / Math.max(0.5, speedRef.current))));
+      speechFallbackTimerRef.current = setTimeout(() => {
+        if (finished) return;
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+        finishFallback();
+      }, maxWaitMs);
 
       activeAudioGenRef.current = gen;
       activeAudioChunkRef.current = index;
@@ -1615,23 +1659,17 @@ export default function AudiobookApp() {
       setIsSynthesizing(false);
       const isAborted = err instanceof DOMException && err.name === 'AbortError';
       if (!isAborted && isPlayingRef.current) {
-        console.warn('[Audifox TTS] Falling back to browser speechSynthesis for segment:', index, err);
+        // fetchAudioBlob already retried up to 2 times; try Vietnamese speechSynthesis fallback or advance cleanly
         if (speakWithBrowserFallback(c[index], index, gen)) {
           setAutoplayBlocked(false);
           setFetchError('');
           setPlaybackStatus('');
           return;
         }
-        // Fallback unavailable: keep playing state active and retry the SAME segment
-        console.error('[Audifox TTS] Segment synthesis failed, scheduling retry:', index, err);
-        const detail = err instanceof Error ? err.message : 'Lỗi kết nối TTS';
-        setPlaybackStatus('Đang thử lại giọng AI...');
-        setFetchError(`Đang chờ kết nối âm thanh (${detail}) — tự động thử lại...`);
-        pauseTimerRef.current = setTimeout(() => {
-          if (isPlayingRef.current && gen === playRequestIdRef.current) {
-            playChunkRef.current(index, gen);
-          }
-        }, 1500);
+        console.warn('[Audifox TTS] Retries exhausted for chunk, advancing cleanly:', index, err);
+        setPlaybackStatus('Đoạn này lỗi TTS — đang chuyển tiếp...');
+        setFetchError('');
+        scheduleNextSegmentAfterEnd(index, gen);
       }
       return;
     }
@@ -1650,6 +1688,10 @@ export default function AudiobookApp() {
     if (playbackWatchdogRef.current) {
       clearTimeout(playbackWatchdogRef.current);
       playbackWatchdogRef.current = null;
+    }
+    if (speechFallbackTimerRef.current) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
     }
     activeAudioGenRef.current = gen;
     activeAudioChunkRef.current = index;
@@ -1701,13 +1743,13 @@ export default function AudiobookApp() {
       setFetchError('');
       setPlaybackStatus('');
 
-      // Watchdog: verify real playback advances within 2000ms, otherwise recover automatically
+      // Watchdog: if currentTime stays at 0 for > 2.5s while playing, retry or advance cleanly
       playbackWatchdogRef.current = setTimeout(() => {
         if (gen !== playRequestIdRef.current || !isPlayingRef.current) return;
         if (audio.currentTime <= 0.01 && !audio.ended) {
           const attempts = (watchdogAttemptsRef.current.get(index) || 0) + 1;
           watchdogAttemptsRef.current.set(index, attempts);
-          console.warn('[Audifox Watchdog] Audio stuck at 0s (attempt ' + attempts + '), recovering segment:', index);
+          console.warn('[Audifox Watchdog] Audio stuck at 0s (attempt ' + attempts + '), recovering chunk:', index);
           const staleKey = makeTtsCacheKey(buildSpokenSegment(c[index]));
           const staleUrl = blobCache.current.get(staleKey);
           blobCache.current.delete(staleKey);
@@ -1717,7 +1759,7 @@ export default function AudiobookApp() {
           if (staleUrl) URL.revokeObjectURL(staleUrl);
 
           if (attempts <= 2) {
-            setPlaybackStatus('Âm thanh bị treo — đang khôi phục đoạn hiện tại...');
+            setPlaybackStatus('Âm thanh bị treo — đang thử lại đoạn hiện tại...');
             const retryGen = ++playRequestIdRef.current;
             playChunkRef.current(index, retryGen);
           } else {
@@ -1730,14 +1772,13 @@ export default function AudiobookApp() {
             scheduleNextSegmentAfterEnd(index, gen);
           }
         }
-      }, 2000);
+      }, 2500);
     } catch (playErr: unknown) {
       if (gen !== playRequestIdRef.current) return;
       setIsSynthesizing(false);
       const errName = playErr instanceof DOMException ? playErr.name : '';
       const errMsg = playErr instanceof Error ? playErr.message : String(playErr);
       if (errName === 'NotAllowedError' || errMsg.includes('NotAllowedError')) {
-        // Browser blocked autoplay without direct user gesture — reset cleanly & show 1-tap play banner
         playRequestIdRef.current += 1;
         isPlayingRef.current = false;
         setIsPlaying(false);
@@ -1745,18 +1786,26 @@ export default function AudiobookApp() {
         return;
       }
       if (isPlayingRef.current) {
-        // Never unexpectedly stop mid-chapter; fall back or retry the SAME segment
+        const attempts = (segmentRetryAttemptsRef.current.get(index) || 0) + 1;
+        segmentRetryAttemptsRef.current.set(index, attempts);
+        if (attempts <= 2) {
+          setPlaybackStatus(`Âm thanh tải chậm — đang thử lại (${attempts}/2)...`);
+          pauseTimerRef.current = setTimeout(() => {
+            if (isPlayingRef.current && gen === playRequestIdRef.current) {
+              playChunkRef.current(index, gen);
+            }
+          }, 400 * attempts);
+          return;
+        }
+        segmentRetryAttemptsRef.current.delete(index);
         if (speakWithBrowserFallback(c[index], index, gen)) {
           setAutoplayBlocked(false);
           setFetchError('');
+          setPlaybackStatus('');
           return;
         }
-        setFetchError('Âm thanh đoạn này tải chậm — đang tự động thử lại...');
-        pauseTimerRef.current = setTimeout(() => {
-          if (isPlayingRef.current && gen === playRequestIdRef.current) {
-            playChunkRef.current(index, gen);
-          }
-        }, 1200);
+        setPlaybackStatus('Không thể phát đoạn này — đang chuyển tiếp...');
+        scheduleNextSegmentAfterEnd(index, gen);
       }
     }
   }
@@ -1832,6 +1881,7 @@ export default function AudiobookApp() {
     setIsSynthesizing(false);
     setPlaybackStatus('');
     watchdogAttemptsRef.current.clear();
+    segmentRetryAttemptsRef.current.clear();
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
@@ -1839,6 +1889,10 @@ export default function AudiobookApp() {
     if (playbackWatchdogRef.current) {
       clearTimeout(playbackWatchdogRef.current);
       playbackWatchdogRef.current = null;
+    }
+    if (speechFallbackTimerRef.current) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -1877,6 +1931,10 @@ export default function AudiobookApp() {
     if (playbackWatchdogRef.current) {
       clearTimeout(playbackWatchdogRef.current);
       playbackWatchdogRef.current = null;
+    }
+    if (speechFallbackTimerRef.current) {
+      clearTimeout(speechFallbackTimerRef.current);
+      speechFallbackTimerRef.current = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -2022,6 +2080,7 @@ export default function AudiobookApp() {
         }
         if (activeAudioChunkRef.current >= 0) {
           watchdogAttemptsRef.current.delete(activeAudioChunkRef.current);
+          segmentRetryAttemptsRef.current.delete(activeAudioChunkRef.current);
         }
         setPlaybackStatus('');
       }
@@ -2035,7 +2094,6 @@ export default function AudiobookApp() {
       }
       const gen = playRequestIdRef.current;
       if (!isPlayingRef.current || activeAudioGenRef.current !== gen || !audio.src) return;
-      // Ignore stale errors and never auto-skip on error
       setIsSynthesizing(false);
     };
 
