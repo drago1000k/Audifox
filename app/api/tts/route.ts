@@ -72,8 +72,8 @@ async function synthesize(
         try {
           tts.close();
         } catch {}
-        reject(new Error('TTS timeout after 4500ms'));
-      }, 4500);
+        reject(new Error('TTS timeout after 12s'));
+      }, 12000);
 
       audioStream.on('data', (chunk: Buffer) => {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
@@ -114,7 +114,7 @@ async function synthesizeWithRetry(
   pitch: string
 ): Promise<Buffer> {
   let lastErr: unknown;
-  const retryDelays = [0, 150, 350];
+  const retryDelays = [0, 200];
   for (let attempt = 0; attempt < retryDelays.length; attempt++) {
     if (retryDelays[attempt] > 0) {
       await new Promise((r) => setTimeout(r, retryDelays[attempt]));
