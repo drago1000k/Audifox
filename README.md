@@ -1,72 +1,81 @@
 # Audifox
 
-Audifox is a Vietnamese web-novel audio reader built with Next.js. Paste a chapter URL (or send a logged-in chapter with the 1-Click Bookmarklet) and Audifox cleans the content and reads it aloud with natural Microsoft Edge neural voices, highlighting the active paragraph and spoken phrases as it goes.
+Audifox là trình đọc truyện chữ bằng giọng nói AI tiếng Việt được xây dựng trên nền tảng Next.js với giao diện **Cozy Dark + Amber** dịu mắt. Chỉ cần dán liên kết chương truyện, tải file `.txt` / `.epub`, hoặc gửi chương đã đăng nhập bằng nút **Bookmarklet 1-Click**, Audifox sẽ tự động làm sạch nội dung và đọc mượt mà bằng giọng nói neural của Microsoft Edge kèm đánh dấu đoạn và cụm từ đang phát theo thời gian thực.
 
-## Features
+## Tính năng nổi bật
 
-- **Read aloud** with Vietnamese neural voices (`vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`), adjustable speed and pitch
-- **Chapter fetching** from supported sources (`tieuthuyetmang.com`, `lanagarden.com` via 1-Click Bookmarklet) with next/previous chapter navigation and auto-next
-- **Paragraph & live phrase highlighting** locked to actual audio playback (`audio.currentTime / audio.duration`), with smooth auto-scroll, click-to-read-from-here, and a **`Lên đầu trang`** button inside the bottom player bar
-- **Clickable brand header** (`/logo.png` + `Audifox`) to stop playback and reset cleanly to the home screen
-- **Reader sidebar & Bookshelf (`Tủ truyện`)**:
-  - Chapter / sub-chapter index and reading history in the reader sidebar
-  - Responsive book grid (`Tủ truyện`) with status badges (`Đang đọc` / `Đã lưu`), progress bars, 40px `Đọc` buttons, three-dot menu with delete confirmation, and account sync status
-- **1-click bookmarklet & cross-tab reader bridge** (`PC` & mobile):
-  - Extracts logged-in chapters (including `lanagarden.com/reader/*`) with `<Novel Title> - <Chương X + Tên chương>` title formatting and syncs them into Audifox via `BroadcastChannel`, `window.postMessage`, and clipboard fallback
-  - Floating control bar on the source page with an **`Auto Next: ON / OFF`** toggle, manual **`Chương tiếp ▶`** button, and live sync status
-  - Strict forward chapter progression (`Chương N + 1` in the chapter list or `"Sau"` / `"Chương sau"` button)
-  - Automatic click-through for intermediate `"Quảng cáo"` / `"Tiếp tục đọc"` interstitials before syncing fresh chapter text
-- **Number pronunciation mode (`Đọc số`)**: switch between **Từng số**, **Triệu - Tỷ** (Vietnamese scale), and **Vạn - Ức** (4-digit Hán-Việt scale) using `BigInt` for plain and thousand-separated numbers (`150.000`, `1,500,000`), with a live preview, chapter-number preservation (`Chương 1171`), and immediate mid-chapter re-synthesis
-- **Pronunciation dictionary** to fix how specific words are spoken
-- **Text cleanup**: watermark / URL / login-promo / divider removal, Vietnamese diacritic normalization, custom blacklist
-- **Bug report & feedback modal (`Báo cáo / Góp ý`)**: send bug reports or suggestions with optional current chapter context via `POST /api/feedback`
-- **Sleep timer**, keyboard shortcuts (`Space`, `←`, `→`, `Shift + ←/→`), Media Session controls
-- **MP3 export** of the current chapter
-- **Themes**: dark, sepia, light; adjustable font and size
-- **Sync**: Firebase Auth + Firestore bookshelf, with IndexedDB local cache
+- **Phát âm thanh mượt mà & tải trước thông minh (Lookahead Prefetch)**:
+  - Tự động tách các đoạn văn dài theo ranh giới câu (`.`, `!`, `?`, `…`, xuống dòng) thành các đoạn cân bằng (~150–260 ký tự) giúp đọc liền mạch, không khựng giữa đoạn.
+  - Bộ nhớ đệm âm thanh theo khóa `${voice}|${rate}|${numberMode}|${formattedSegmentText}` kết hợp tải trước 2–3 đoạn tiếp theo ở chế độ nền.
+- **Đa dạng giọng đọc AI & điều chỉnh linh hoạt**:
+  - Hỗ trợ nhiều giọng đọc tiếng Việt và tiếng Anh từ `msedge-tts` (bao gồm `Hoài My (Nữ)`, `Nam Minh (Nam)` và các giọng mở rộng), tùy chỉnh tốc độ và cao độ.
+- **Chuẩn hóa văn bản & đọc tự nhiên cho TTS**:
+  - **Đọc phần trăm**: Tự động chuyển các biểu thức như `50%`, `12.5%`, `12,5%` thành `50 phần trăm`, `12 phẩy 5 phần trăm`.
+  - **Đọc nhiệt độ & độ**: Tự động chuyển `-15°C`, `20 °C`, `20ºC`, `90°` thành `âm 15 độ xê`, `20 độ xê`, `90 độ` (văn bản hiển thị trên màn hình vẫn giữ nguyên).
+  - **Quy tắc đọc số (`Đọc số`)**: Chuyển đổi giữa **Từng số**, **Triệu - Tỷ**, và **Vạn - Ức** (hỗ trợ `BigInt` cho số lớn như `150.000`, `1,500,000`), giữ nguyên số chương (`Chương 1171`).
+  - **Từ điển phát âm**: Thay thế cách đọc từ riêng biệt (ví dụ `bron -> braum`), tự động xóa cache và phát lại ngay khi cập nhật.
+- **Chế độ ngắt nghỉ (`Có ngắt quãng` / `Không ngắt quãng`)**:
+  - **Có ngắt quãng**: Tạo khoảng nghỉ tự nhiên giữa các câu và đoạn văn.
+  - **Không ngắt quãng**: Chuyển tiếp liên tục (`0ms`) sang đoạn kế tiếp ngay khi âm thanh kết thúc.
+- **Giao diện đọc Cozy Dark + Amber & Tùy chỉnh đọc**:
+  - Bảng **`Tùy chỉnh đọc`** hợp nhất: cỡ chữ (`-` / `+`), font chữ (`Sans`, `Serif`, `Mono`), quy tắc đọc số, chế độ ngắt nghỉ, cuộn tự động, danh sách đen, từ điển phát âm và báo cáo/góp ý.
+  - Hỗ trợ 3 giao diện (`Tối`, `Sepia`, `Sáng`) và **Chế độ ngủ OLED** tối giản.
+  - Đánh dấu đoạn và cụm từ đang đọc đồng bộ theo `audio.currentTime / audio.duration`, nhấn vào đoạn bất kỳ để đọc từ vị trí đó.
+  - Ước lượng thời gian còn lại được hiệu chỉnh theo tốc độ nói thực tế của `msedge-tts` và cập nhật động từ `audio.duration` của các đoạn đã tải.
+  - Bấm vào logo **`Audifox`** ở thanh tiêu đề để dừng phát và quay về màn hình chính.
+- **Thanh bên & Tủ truyện (`Tủ truyện`)**:
+  - Mục lục con theo chương và lịch sử đọc trong phiên.
+  - Lưới thẻ tủ truyện với trạng thái (`Đang đọc` / `Đã lưu`), thanh tiến độ, nút **`Đọc`**, menu tùy chọn và đồng bộ đám mây qua Firebase Auth + Firestore (kèm bộ nhớ đệm IndexedDB cục bộ).
+- **Nút đọc 1-Click (Bookmarklet) & cầu nối đa tab**:
+  - Trích xuất chương từ các trang yêu cầu đăng nhập (như `lanagarden.com/reader/*`) và đồng bộ sang Audifox qua `BroadcastChannel`, `window.postMessage` hoặc clipboard.
+  - Thanh điều khiển nổi ngay trên trang nguồn với nút bật/tắt **Auto Next**, chuyển chương tiếp theo và tự động vượt qua các trang chờ trung gian.
+- **Tiện ích khác**:
+  - Xuất chương hiện tại thành file **MP3**.
+  - Hẹn giờ tắt (`15p`, `30p`, `60p`, `Hết chương`), phím tắt (`Space`, `←`, `→`), điều khiển Media Session.
+  - Gửi báo lỗi / góp ý trực tiếp qua **`Báo cáo / Góp ý`** (`POST /api/feedback`).
 
-## Tech stack
+## Công nghệ sử dụng
 
 - [Next.js](https://nextjs.org/) (App Router) + React + TypeScript
 - Tailwind CSS v4
-- [`msedge-tts`](https://www.npmjs.com/package/msedge-tts) for speech synthesis (`/api/tts`)
-- [`cheerio`](https://cheerio.js.org/) for chapter scraping (`/api/scrape`)
+- [`msedge-tts`](https://www.npmjs.com/package/msedge-tts) cho tổng hợp giọng nói (`/api/tts`)
+- [`cheerio`](https://cheerio.js.org/) cho trích xuất nội dung chương (`/api/scrape`)
 - Firebase (Auth + Firestore), IndexedDB
-- `jszip` for EPUB parsing, `lucide-react` icons
+- `jszip` (đọc file `.epub`), `lucide-react` (biểu tượng)
 
-## Project structure
+## Cấu trúc dự án
 
-```
+```text
 app/
-  page.tsx              Main reader UI and playback logic
-  layout.tsx            Root layout
-  globals.css           Global styles
-  api/tts/route.ts      POST text -> audio/mpeg (Edge TTS)
-  api/scrape/route.ts   POST url -> cleaned chapter content
-  api/feedback/route.ts POST feedback -> Resend email delivery
-components/             Modals (Auth, Bookmarklet, Bookshelf, Feedback, Pronunciation) and ReaderSidebar
+  page.tsx              Giao diện đọc chính và bộ điều khiển phát âm thanh
+  layout.tsx            Layout gốc
+  globals.css           Biến màu Cozy Dark + Amber và hiệu ứng sóng âm
+  api/tts/route.ts      POST văn bản -> audio/mpeg (Edge TTS)
+  api/scrape/route.ts   POST url -> nội dung chương đã làm sạch
+  api/feedback/route.ts POST phản hồi -> gửi email qua Resend
+components/             Các modal (Auth, Bookmarklet, Bookshelf, Feedback, Pronunciation) và ReaderSidebar
 lib/
-  textUtils.ts          Text sanitizing, BigInt number formatting, paragraph/chunk splitting, TTS helpers
-  db.ts                 IndexedDB helpers
-  firebase.ts           Firebase setup
-public/logo.png         App logo
-.env.example            Environment variable template for feedback email
-firestore.rules         Firestore security rules
-vercel.json             Vercel function limits
+  textUtils.ts          Làm sạch văn bản, đọc số/phần trăm/nhiệt độ, chia đoạn TTS, ước lượng thời gian
+  db.ts                 Lưu trữ cục bộ IndexedDB
+  firebase.ts           Cấu hình Firebase Auth & Firestore
+public/logo.png         Logo ứng dụng
+.env.example            Mẫu biến môi trường cho email phản hồi
+firestore.rules         Quy tắc bảo mật Firestore
+vercel.json             Cấu hình thời gian chạy hàm trên Vercel
 ```
 
-## Getting started
+## Cài đặt & Chạy cục bộ
 
-Requirements: Node.js 20+ and npm.
+Yêu cầu: Node.js 20+ và npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000.
+Mở trình duyệt tại `http://localhost:3000`.
 
-### Build for production
+### Build cho môi trường production
 
 ```bash
 npm run build
@@ -81,7 +90,7 @@ npm start
 { "text": "Xin chào", "voice": "vi-VN-HoaiMyNeural", "rate": "+0%", "pitch": "+0Hz" }
 ```
 
-Returns `audio/mpeg`. `GET /api/tts` returns a health check and the available voices.
+Trả về `audio/mpeg`. `GET /api/tts` kiểm tra trạng thái hoạt động và danh sách giọng đọc hỗ trợ.
 
 ### `POST /api/scrape`
 
@@ -89,7 +98,7 @@ Returns `audio/mpeg`. `GET /api/tts` returns a health check and the available vo
 { "url": "https://tieuthuyetmang.com/..." }
 ```
 
-Returns `{ title, content, nextUrl, prevUrl, sourceDomain }`, or a locked flag when the chapter requires login.
+Trả về `{ title, content, nextUrl, prevUrl, sourceDomain }`, hoặc cờ báo khóa nếu chương yêu cầu đăng nhập.
 
 ### `POST /api/feedback`
 
@@ -97,13 +106,13 @@ Returns `{ title, content, nextUrl, prevUrl, sourceDomain }`, or a locked flag w
 { "type": "bug", "message": "...", "contactEmail": "user@example.com", "context": { "title": "...", "url": "..." } }
 ```
 
-Sends bug reports or suggestions to `FEEDBACK_TO_EMAIL` using `RESEND_API_KEY` (see `.env.example`).
+Gửi báo lỗi hoặc góp ý tới `FEEDBACK_TO_EMAIL` thông qua `RESEND_API_KEY` (xem `.env.example`).
 
-## Deployment
+## Triển khai (Deployment)
 
-The app is set up for [Vercel](https://vercel.com/). `vercel.json` raises the function duration for `/api/tts` (25s) and `/api/scrape` (30s). Deploy Firestore rules from `firestore.rules` to your Firebase project.
+Dự án đã được cấu hình sẵn cho [Vercel](https://vercel.com/). File `vercel.json` tăng thời gian thực thi cho `/api/tts` (25s) và `/api/scrape` (30s). Hãy triển khai `firestore.rules` lên dự án Firebase của bạn để bật đồng bộ tủ truyện.
 
-## Notes
+## Lưu ý
 
-- Edge TTS is an unofficial endpoint; availability and rate limits may vary.
-- Only scrape content you are allowed to access.
+- Edge TTS là endpoint không chính thức; độ ổn định và giới hạn tốc độ có thể thay đổi theo thời điểm.
+- Chỉ trích xuất nội dung từ các nguồn bạn có quyền truy cập hợp pháp.

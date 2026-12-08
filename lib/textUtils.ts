@@ -238,36 +238,49 @@ function formatIntegerByMode(rawDigits: string, mode: NumberPronunciationMode): 
   }
 }
 
-// Convert percentages and standalone integers for TTS according to selected number mode
+function formatNumericToken(numToken: string, mode: NumberPronunciationMode): string {
+  const isThousandGrouped =
+    /^\d{1,3}(?:\.\d{3})+$/.test(numToken) || /^\d{1,3}(?:,\d{3})+$/.test(numToken);
+
+  if (isThousandGrouped) {
+    const cleanInt = numToken.replace(/[.,]/g, '');
+    return formatIntegerByMode(cleanInt, mode);
+  }
+
+  const sepMatch = /^(\d+)[.,](\d+)$/.exec(numToken);
+  if (sepMatch) {
+    const intPart = sepMatch[1];
+    const fracPart = sepMatch[2];
+    const spokenInt = formatIntegerByMode(intPart, mode);
+    const spokenFrac =
+      fracPart.length > 1 && fracPart.startsWith('0')
+        ? readDigitsIndividually(fracPart)
+        : formatIntegerByMode(fracPart, mode);
+    return `${spokenInt} phẩy ${spokenFrac}`;
+  }
+
+  return formatIntegerByMode(numToken, mode);
+}
+
+// Convert temperatures/degrees, percentages, and standalone integers for TTS according to selected number mode
 export function formatNumbersForTTS(text: string, mode: NumberPronunciationMode): string {
   if (!text) return text;
 
-  // 1. Always convert percentages (e.g., 50%, 12.5%, 12,5%, 100 %, 100.000%) before any symbol stripping
-  const withPercentages = text.replace(
-    /(?<!\d)(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?)\s*%/g,
-    (_match, numToken: string) => {
-      const isThousandGrouped =
-        /^\d{1,3}(?:\.\d{3})+$/.test(numToken) || /^\d{1,3}(?:,\d{3})+$/.test(numToken);
-
-      if (isThousandGrouped) {
-        const cleanInt = numToken.replace(/[.,]/g, '');
-        return `${formatIntegerByMode(cleanInt, mode)} phần trăm`;
-      }
-
-      const sepMatch = /^(\d+)[.,](\d+)$/.exec(numToken);
-      if (sepMatch) {
-        const intPart = sepMatch[1];
-        const fracPart = sepMatch[2];
-        const spokenInt = formatIntegerByMode(intPart, mode);
-        const spokenFrac =
-          fracPart.length > 1 && fracPart.startsWith('0')
-            ? readDigitsIndividually(fracPart)
-            : formatIntegerByMode(fracPart, mode);
-        return `${spokenInt} phẩy ${spokenFrac} phần trăm`;
-      }
-
-      return `${formatIntegerByMode(numToken, mode)} phần trăm`;
+  // 1. Convert temperature and degree patterns (e.g., -15°C, 20 °C, 20ºC, 90°) before symbol stripping
+  const withDegrees = text.replace(
+    /(?<![\d.,])([-−]\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?)\s*[°º]\s*([cC])?(?![\p{L}\d])/gu,
+    (_match, negSign: string | undefined, numToken: string, celsius: string | undefined) => {
+      const spokenNum = formatNumericToken(numToken, mode);
+      const prefix = negSign ? 'âm ' : '';
+      const unit = celsius ? 'độ xê' : 'độ';
+      return `${prefix}${spokenNum} ${unit}`;
     }
+  );
+
+  // 2. Always convert percentages (e.g., 50%, 12.5%, 12,5%, 100 %, 100.000%) before any symbol stripping
+  const withPercentages = withDegrees.replace(
+    /(?<!\d)(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?)\s*%/g,
+    (_match, numToken: string) => `${formatNumericToken(numToken, mode)} phần trăm`
   );
 
   if (mode === 'digits') return withPercentages;
@@ -474,7 +487,15 @@ export function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-// Estimate reading time (avg ~300 chars/min for TTS)
-export function estimateMinutes(charCount: number, speed = 1): number {
-  return Math.ceil(charCount / (300 * speed));
+// Estimate reading time (calibrated ~650 chars/min for Vietnamese msedge-tts at 1x, or dynamic observed rate)
+export const DEFAULT_TTS_CHARS_PER_MIN = 650;
+
+export function estimateMinutes(
+  charCount: number,
+  speed = 1,
+  charsPerMin = DEFAULT_TTS_CHARS_PER_MIN
+): number {
+  if (charCount <= 0) return 0;
+  const safeRate = Math.max(200, charsPerMin) * Math.max(0.25, speed);
+  return Math.max(1, Math.ceil(charCount / safeRate));
 }

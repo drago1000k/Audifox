@@ -78,9 +78,9 @@ export default function FeedbackModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
       <div
-        className={`w-full max-w-md max-h-[88vh] overflow-y-auto rounded-2xl p-4 sm:p-6 shadow-2xl border ${
+        className={`w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border ${
           theme === 'dark'
-            ? 'bg-[#1D1F2E] border-white/10 text-[#F3F4F6]'
+            ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]'
             : theme === 'sepia'
               ? 'bg-amber-50 border-amber-300 text-amber-950'
               : 'bg-white border-gray-200 text-gray-900'
@@ -218,7 +218,7 @@ export default function FeedbackModal({
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] hover:brightness-110 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 transition-all"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:brightness-110 disabled:opacity-60 text-[#12100E] text-xs font-bold flex items-center gap-1.5 transition-all"
             >
               {submitting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
               {submitting ? 'Đang gửi...' : 'Gửi phản hồi'}

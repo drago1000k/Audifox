@@ -68,22 +68,22 @@ export default function ReaderSidebar({
 
   const surfaceCls =
     theme === 'dark'
-      ? 'bg-[#181B28] border-white/[0.07] text-[#F3F4F6]'
+      ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]'
       : theme === 'sepia'
         ? 'bg-amber-100 border-amber-300 text-amber-950'
         : 'bg-gray-50 border-gray-200 text-gray-900';
 
   const cardCls =
     theme === 'dark'
-      ? 'bg-[#12141E]/85 border-white/[0.06] hover:border-[#8B5CF6]/45'
-      : 'bg-white/70 border-current/15 hover:border-indigo-400';
+      ? 'bg-[#25201B]/85 border-[#FFF5E6]/[0.06] hover:border-amber-500/45'
+      : 'bg-white/70 border-current/15 hover:border-amber-500';
 
   const body = (isMobile: boolean) => (
     <div className="flex flex-col h-full">
       {/* Sidebar Header + Tabs */}
       <div className="p-3 border-b border-current/10 space-y-2.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#A78BFA]">
+          <span className="text-xs font-semibold uppercase tracking-wider text-amber-400">
             Điều hướng đọc
           </span>
           {isMobile ? (
@@ -106,11 +106,11 @@ export default function ReaderSidebar({
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/20">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/25">
           <button
             onClick={() => setTab('toc')}
             className={`py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-colors ${
-              tab === 'toc' ? 'bg-[#8B5CF6] text-white' : 'opacity-70 hover:opacity-100'
+              tab === 'toc' ? 'bg-amber-500 text-[#12100E] font-semibold' : 'opacity-70 hover:opacity-100'
             }`}
           >
             <ListOrdered size={12} /> Mục lục
@@ -118,7 +118,7 @@ export default function ReaderSidebar({
           <button
             onClick={() => setTab('bookshelf')}
             className={`py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-colors ${
-              tab === 'bookshelf' ? 'bg-[#8B5CF6] text-white' : 'opacity-70 hover:opacity-100'
+              tab === 'bookshelf' ? 'bg-amber-500 text-[#12100E] font-semibold' : 'opacity-70 hover:opacity-100'
             }`}
           >
             <BookMarked size={12} /> Tủ ({bookshelfItems.length})
@@ -126,7 +126,7 @@ export default function ReaderSidebar({
           <button
             onClick={() => setTab('history')}
             className={`py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-colors ${
-              tab === 'history' ? 'bg-[#8B5CF6] text-white' : 'opacity-70 hover:opacity-100'
+              tab === 'history' ? 'bg-amber-500 text-[#12100E] font-semibold' : 'opacity-70 hover:opacity-100'
             }`}
           >
             <History size={12} /> Lịch sử
@@ -157,8 +157,8 @@ export default function ReaderSidebar({
                     }}
                     className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-colors ${
                       active
-                        ? 'bg-[#8B5CF6]/20 border-[#8B5CF6]/60 text-[#F3F4F6] font-semibold'
-                        : `${cardCls} text-[#9CA3AF] hover:text-[#F3F4F6]`
+                        ? 'bg-amber-500/15 border-amber-500/55 text-[#F5EFE6] font-semibold'
+                        : `${cardCls} text-[#A69B8D] hover:text-[#F5EFE6]`
                     }`}
                   >
                     <div className="truncate">{sc.label}</div>
@@ -172,14 +172,14 @@ export default function ReaderSidebar({
         {tab === 'bookshelf' && (
           <>
             {!isLoggedIn && (
-              <div className="rounded-xl border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 p-2.5 flex items-center justify-between gap-2 text-[11px]">
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 flex items-center justify-between gap-2 text-[11px]">
                 <span className="opacity-85">Lưu cục bộ</span>
                 <button
                   onClick={() => {
                     if (isMobile) onCloseMobile();
                     onOpenAuth();
                   }}
-                  className="px-2.5 py-1 rounded-full bg-[#8B5CF6] text-white font-semibold inline-flex items-center gap-1 shrink-0"
+                  className="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] font-semibold inline-flex items-center gap-1 shrink-0"
                 >
                   <LogIn size={10} /> Đồng bộ
                 </button>
@@ -219,7 +219,7 @@ export default function ReaderSidebar({
                             onResumeBookshelf(item);
                             if (isMobile) onCloseMobile();
                           }}
-                          className="px-2.5 py-1 rounded-full bg-[#8B5CF6] hover:bg-[#7C3AED] text-white font-semibold inline-flex items-center gap-1"
+                          className="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] font-semibold inline-flex items-center gap-1"
                         >
                           <Play size={10} /> Đọc
                         </button>
@@ -250,8 +250,8 @@ export default function ReaderSidebar({
                     }}
                     className={`w-full text-left px-3 py-2 rounded-xl border text-xs transition-colors ${
                       isCurrent
-                        ? 'bg-[#8B5CF6]/20 border-[#8B5CF6]/60 text-[#F3F4F6] font-semibold'
-                        : `${cardCls} text-[#9CA3AF] hover:text-[#F3F4F6]`
+                        ? 'bg-amber-500/15 border-amber-500/55 text-[#F5EFE6] font-semibold'
+                        : `${cardCls} text-[#A69B8D] hover:text-[#F5EFE6]`
                     }`}
                   >
                     <div className="truncate">

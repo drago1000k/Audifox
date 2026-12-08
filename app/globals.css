@@ -29,12 +29,12 @@
 }
 
 html.dark {
-  --bg: #0E101A;
-  --fg: #F3F4F6;
-  --panel: #222434;
-  --border: rgba(255, 255, 255, 0.1);
-  --accent: #8B5CF6;
-  --muted: #9CA3AF;
+  --bg: #12100E;
+  --fg: #F5EFE6;
+  --panel: #1B1714;
+  --border: rgba(255, 245, 230, 0.08);
+  --accent: #F59E0B;
+  --muted: #A69B8D;
   color-scheme: dark;
 }
 
@@ -76,7 +76,7 @@ body {
 }
 
 html.dark .sentence-active {
-  background-color: rgba(129, 140, 248, 0.25);
+  background-color: rgba(245, 158, 11, 0.22);
 }
 
 html.sepia .sentence-active {
@@ -92,22 +92,35 @@ html.sepia .sentence-active {
 /* ===== CALM WAVEFORM MOTION ===== */
 @keyframes waveBar {
   0%, 100% {
-    transform: scaleY(0.55);
+    transform: scaleY(0.4);
     opacity: 0.55;
   }
   50% {
     transform: scaleY(1);
-    opacity: 0.95;
+    opacity: 1;
   }
 }
 
 .audifox-wave-bar {
   transform-origin: bottom;
-  animation: waveBar 2.4s ease-in-out infinite;
+  animation: waveBar 2.2s ease-in-out infinite;
+}
+
+.audifox-wave-bar--active {
+  transform-origin: bottom;
+  animation: waveBar 1.05s ease-in-out infinite;
+}
+
+.audifox-wave-bar--idle {
+  transform-origin: bottom;
+  transform: scaleY(0.45);
+  opacity: 0.5;
+  transition: transform 0.35s ease, opacity 0.35s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .audifox-wave-bar {
+  .audifox-wave-bar,
+  .audifox-wave-bar--active {
     animation: none;
   }
 }

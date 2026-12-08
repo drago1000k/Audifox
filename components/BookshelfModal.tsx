@@ -41,10 +41,10 @@ function formatRelativeTime(ts: number): string {
 }
 
 const COVER_GRADIENTS = [
-  'from-[#5B21B6]/70 via-[#4C1D95]/60 to-[#1E1B4B]/90',
-  'from-[#6D28D9]/70 via-[#3B0764]/65 to-[#18182F]/90',
-  'from-[#4338CA]/70 via-[#312E81]/65 to-[#14162B]/90',
-  'from-[#7C3AED]/65 via-[#581C87]/60 to-[#19162B]/90',
+  'from-amber-700/65 via-amber-900/60 to-[#1B1714]',
+  'from-orange-800/60 via-stone-900/70 to-[#161310]',
+  'from-yellow-700/55 via-amber-950/70 to-[#1B1714]',
+  'from-amber-600/55 via-stone-800/65 to-[#161310]',
 ];
 
 export default function BookshelfModal({
@@ -96,9 +96,9 @@ export default function BookshelfModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-2.5 sm:p-5">
       <div
-        className={`w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl shadow-2xl border transition-all ${
+        className={`w-full max-w-5xl max-h-[90vh] flex flex-col rounded-3xl shadow-2xl border transition-all ${
           theme === 'dark'
-            ? 'bg-[#191B28] border-white/10 text-[#F3F4F6]'
+            ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]'
             : theme === 'sepia'
               ? 'bg-amber-50 border-amber-300 text-amber-950'
               : 'bg-white border-gray-200 text-gray-900'
@@ -107,7 +107,7 @@ export default function BookshelfModal({
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-current/10 shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-[#8B5CF6]/15 border border-[#8B5CF6]/30 flex items-center justify-center text-[#A78BFA]">
+            <span className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
               <BookMarked size={18} />
             </span>
             <div>
@@ -121,7 +121,7 @@ export default function BookshelfModal({
           </div>
           <button
             onClick={onClose}
-            className="opacity-75 hover:opacity-100 p-2 rounded-full hover:bg-white/10 transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="opacity-75 hover:opacity-100 p-2 rounded-full hover:bg-white/10 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
             aria-label="Đóng"
           >
             <X size={18} />
@@ -158,7 +158,7 @@ export default function BookshelfModal({
               <button
                 type="button"
                 onClick={onSignOut}
-                className={`min-h-[40px] px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors shrink-0 ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors shrink-0 ${
                   theme === 'dark'
                     ? 'border-white/10 bg-white/[0.04] text-zinc-300 hover:text-red-400 hover:bg-red-500/10 hover:border-red-500/30'
                     : 'border-current/15 bg-black/[0.03] hover:text-red-600 hover:bg-red-500/10 hover:border-red-400/40'
@@ -178,7 +178,7 @@ export default function BookshelfModal({
                   onClose();
                   onOpenAuth();
                 }}
-                className="min-h-[40px] px-4 py-2 rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] hover:brightness-110 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] hover:brightness-110 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm shrink-0"
               >
                 <LogIn size={14} /> Đăng nhập
               </button>
@@ -209,8 +209,8 @@ export default function BookshelfModal({
                     key={item.seriesKey}
                     className={`group rounded-2xl border overflow-hidden flex flex-col transition-all duration-200 ${
                       theme === 'dark'
-                        ? 'bg-[#232638] border-white/10 hover:border-[#8B5CF6]/55 hover:shadow-lg hover:shadow-[#8B5CF6]/10'
-                        : 'border-current/15 bg-black/[0.03] hover:border-[#8B5CF6]/45'
+                        ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] hover:border-amber-500/50 hover:shadow-lg hover:shadow-amber-950/30'
+                        : 'border-current/15 bg-black/[0.03] hover:border-amber-500/45'
                     }`}
                   >
                     {/* Rich Visual Cover Header */}
@@ -221,8 +221,8 @@ export default function BookshelfModal({
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border backdrop-blur-sm ${
                             isReading
-                              ? 'bg-[#8B5CF6]/35 text-violet-100 border-[#A78BFA]/50'
-                              : 'bg-black/35 text-zinc-200 border-white/15'
+                              ? 'bg-amber-500/30 text-amber-100 border-amber-400/50'
+                              : 'bg-black/35 text-stone-200 border-white/15'
                           }`}
                         >
                           {isReading ? 'Đang đọc' : 'Đã lưu'}
@@ -231,7 +231,7 @@ export default function BookshelfModal({
                         <button
                           type="button"
                           onClick={(e) => openRowMenu(e, item)}
-                          className="h-9 w-9 -mr-1 -mt-1 rounded-xl bg-black/25 hover:bg-black/45 text-zinc-200 hover:text-white flex items-center justify-center transition-colors"
+                          className="h-11 w-11 -mr-1.5 -mt-1.5 rounded-xl bg-black/25 hover:bg-black/45 text-zinc-200 hover:text-white flex items-center justify-center transition-colors"
                           aria-label="Tùy chọn truyện"
                           title="Tùy chọn"
                         >
@@ -273,20 +273,20 @@ export default function BookshelfModal({
                             {formatRelativeTime(item.updatedAt)}
                           </span>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-black/25 overflow-hidden">
+                        <div className="w-full h-1.5 rounded-full bg-black/30 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#A78BFA] transition-all"
+                            className="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
                       </div>
 
-                      {/* Primary 40px Read Button */}
+                      {/* Primary 44px Mobile / 40px Desktop Read Button */}
                       {canResume && (
                         <button
                           type="button"
                           onClick={() => onResumeEntry(item)}
-                          className="w-full h-10 px-4 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] hover:brightness-110 hover:shadow-[0_0_16px_rgba(139,92,246,0.45)] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+                          className="w-full h-11 sm:h-10 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:brightness-110 hover:shadow-[0_0_16px_rgba(245,158,11,0.35)] text-[#12100E] text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
                         >
                           <Play size={13} /> Đọc
                         </button>
