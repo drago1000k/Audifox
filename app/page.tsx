@@ -174,8 +174,9 @@ export default function AudiobookApp() {
   const chunkOffsetInParagraphRef = useRef<number[]>([]);
   const hasTitleChunkRef = useRef(false);
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const playbackGenRef = useRef(0);
+  const playRequestIdRef = useRef(0);
   const activeAudioGenRef = useRef(-1);
+  const activeAudioChunkRef = useRef(-1);
   const wordRafRef = useRef<number | null>(null);
   const [activeWordRange, setActiveWordRange] = useState<{
     paragraphIndex: number;
@@ -317,8 +318,9 @@ export default function AudiobookApp() {
     setCalibratedCharsPerMin(null);
     retryCount.current.clear();
 
-    const newGen = ++playbackGenRef.current;
+    const newGen = ++playRequestIdRef.current;
     activeAudioGenRef.current = -1;
+    activeAudioChunkRef.current = -1;
     stopWordHighlightLoop();
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
@@ -465,8 +467,9 @@ export default function AudiobookApp() {
     retryCount.current.clear();
     abortInflightTtsRequests();
 
-    const newGen = ++playbackGenRef.current;
+    const newGen = ++playRequestIdRef.current;
     activeAudioGenRef.current = -1;
+    activeAudioChunkRef.current = -1;
     stopWordHighlightLoop();
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
@@ -763,7 +766,9 @@ export default function AudiobookApp() {
   }
 
   function hardResetAudio() {
-    playbackGenRef.current += 1;
+    playRequestIdRef.current += 1;
+    activeAudioGenRef.current = -1;
+    activeAudioChunkRef.current = -1;
     isPlayingRef.current = false;
     setIsPlaying(false);
     setIsSynthesizing(false);
@@ -1146,8 +1151,12 @@ export default function AudiobookApp() {
           throw err;
         }
         if (retries < 2) {
+          const backoffMs = retries === 0 ? 400 : 900;
           retryCount.current.set(cacheKey, retries + 1);
-          await new Promise((r) => setTimeout(r, 350 * (retries + 1)));
+          await new Promise((r) => setTimeout(r, backoffMs));
+          if (reqVoice !== voiceRef.current || reqMode !== numberModeRef.current) {
+            throw err;
+          }
           fetchingRef.current.delete(cacheKey);
           return fetchAudioBlob(chunkIndex, chunkText);
         }
@@ -1169,8 +1178,9 @@ export default function AudiobookApp() {
       localStorage.setItem('audifox_voice', newVoice);
     } catch {}
 
-    const newGen = ++playbackGenRef.current;
+    const newGen = ++playRequestIdRef.current;
     activeAudioGenRef.current = -1;
+    activeAudioChunkRef.current = -1;
     stopWordHighlightLoop();
     abortInflightTtsRequests();
     if (pauseTimerRef.current) {
@@ -1198,8 +1208,15 @@ export default function AudiobookApp() {
       audioRef.current.playbackRate = newSpeed;
     }
     if (isPlayingRef.current && chunksRef.current.length > 0) {
+      const reqId = ++playRequestIdRef.current;
       abortInflightTtsRequests();
-      prefetchChunks(currentChunkRef.current + 1);
+      const audio = audioRef.current;
+      if (audio && !audio.paused && audio.src) {
+        activeAudioGenRef.current = reqId;
+        prefetchChunks(currentChunkRef.current + 1);
+      } else {
+        playChunkRef.current(currentChunkRef.current, reqId);
+      }
     }
   }
 
@@ -1244,6 +1261,9 @@ export default function AudiobookApp() {
   }
 
   function waitForAudioReady(audio: HTMLAudioElement, gen: number): Promise<void> {
+    if (gen !== playRequestIdRef.current) {
+      return Promise.reject(new Error('Stale playback request'));
+    }
     if (audio.readyState >= 2) return Promise.resolve();
     return new Promise((resolve, reject) => {
       const cleanup = () => {
@@ -1254,6 +1274,10 @@ export default function AudiobookApp() {
       };
       const onReady = () => {
         cleanup();
+        if (gen !== playRequestIdRef.current) {
+          reject(new Error('Stale playback request'));
+          return;
+        }
         resolve();
       };
       const onError = () => {
@@ -1262,14 +1286,17 @@ export default function AudiobookApp() {
       };
       const timer = setTimeout(() => {
         cleanup();
-        resolve();
-      }, 5000);
+        if (gen !== playRequestIdRef.current) {
+          reject(new Error('Stale playback request'));
+          return;
+        }
+        if (audio.readyState >= 2) {
+          resolve();
+        } else {
+          reject(new Error('Audio load timeout'));
+        }
+      }, 15000);
 
-      if (gen !== playbackGenRef.current) {
-        cleanup();
-        resolve();
-        return;
-      }
       audio.addEventListener('canplay', onReady);
       audio.addEventListener('loadeddata', onReady);
       audio.addEventListener('error', onError);
@@ -1324,7 +1351,7 @@ export default function AudiobookApp() {
     let lastEnd = -1;
 
     const tick = () => {
-      if (!isPlayingRef.current || gen !== playbackGenRef.current || activeAudioGenRef.current !== gen) {
+      if (!isPlayingRef.current || gen !== playRequestIdRef.current || activeAudioGenRef.current !== gen) {
         wordRafRef.current = null;
         return;
       }
@@ -1351,9 +1378,10 @@ export default function AudiobookApp() {
     wordRafRef.current = requestAnimationFrame(tick);
   }
 
-  async function playChunk(index: number, gen = playbackGenRef.current) {
-    if (!isPlayingRef.current || gen !== playbackGenRef.current) return;
+  async function playChunk(index: number, gen = playRequestIdRef.current) {
+    if (!isPlayingRef.current || gen !== playRequestIdRef.current) return;
     activeAudioGenRef.current = -1;
+    activeAudioChunkRef.current = -1;
     stopWordHighlightLoop();
     const c = chunksRef.current;
     if (index >= c.length) {
@@ -1403,9 +1431,14 @@ export default function AudiobookApp() {
     }
 
     let blobUrl: string;
+    setFetchError('');
     setIsSynthesizing(true);
     try {
       blobUrl = await fetchAudioBlob(index, c[index]);
+      if (!isPlayingRef.current || gen !== playRequestIdRef.current) {
+        setIsSynthesizing(false);
+        return;
+      }
       prefetchChunks(index + 1);
 
       // 1.5s natural pause before reading the chapter title (skipped in continuous mode)
@@ -1414,16 +1447,20 @@ export default function AudiobookApp() {
           pauseTimerRef.current = setTimeout(resolve, 1500);
         });
       }
-    } catch {
-      if (gen === playbackGenRef.current) setIsSynthesizing(false);
-      if (isPlayingRef.current && gen === playbackGenRef.current) {
-        // Skip broken TTS chunk
-        setTimeout(() => playChunkRef.current(index + 1, gen), 200);
+    } catch (err: unknown) {
+      if (gen !== playRequestIdRef.current) return;
+      setIsSynthesizing(false);
+      const isAborted = err instanceof DOMException && err.name === 'AbortError';
+      if (!isAborted && isPlayingRef.current) {
+        // Never skip to the next segment when retries are exhausted; pause on the current segment
+        isPlayingRef.current = false;
+        setIsPlaying(false);
+        setFetchError('Không thể tải âm thanh cho đoạn này sau nhiều lần thử. Nhấn Phát để thử lại.');
       }
       return;
     }
 
-    if (!isPlayingRef.current || gen !== playbackGenRef.current) {
+    if (!isPlayingRef.current || gen !== playRequestIdRef.current) {
       setIsSynthesizing(false);
       return;
     }
@@ -1435,6 +1472,7 @@ export default function AudiobookApp() {
     }
 
     activeAudioGenRef.current = gen;
+    activeAudioChunkRef.current = index;
     audio.src = blobUrl;
     audio.playbackRate = speed;
     audio.volume = volume;
@@ -1442,7 +1480,7 @@ export default function AudiobookApp() {
 
     try {
       await waitForAudioReady(audio, gen);
-      if (!isPlayingRef.current || gen !== playbackGenRef.current) {
+      if (!isPlayingRef.current || gen !== playRequestIdRef.current) {
         setIsSynthesizing(false);
         return;
       }
@@ -1466,23 +1504,28 @@ export default function AudiobookApp() {
         }
       }
       await audio.play();
+      if (gen !== playRequestIdRef.current) return;
       setIsSynthesizing(false);
       setAutoplayBlocked(false);
+      setFetchError('');
     } catch (playErr: unknown) {
-      if (gen === playbackGenRef.current) setIsSynthesizing(false);
-      if (gen !== playbackGenRef.current) return;
+      if (gen !== playRequestIdRef.current) return;
+      setIsSynthesizing(false);
       const errName = playErr instanceof DOMException ? playErr.name : '';
       const errMsg = playErr instanceof Error ? playErr.message : String(playErr);
       if (errName === 'NotAllowedError' || errMsg.includes('NotAllowedError')) {
         // Browser blocked autoplay without direct user gesture — reset cleanly & show 1-tap play banner
-        playbackGenRef.current += 1;
+        playRequestIdRef.current += 1;
         isPlayingRef.current = false;
         setIsPlaying(false);
         setAutoplayBlocked(true);
         return;
       }
-      if (isPlayingRef.current && gen === playbackGenRef.current) {
-        setTimeout(() => playChunkRef.current(index + 1, gen), 200);
+      if (isPlayingRef.current) {
+        // Stay on the current segment rather than silently skipping forward
+        isPlayingRef.current = false;
+        setIsPlaying(false);
+        setFetchError('Không thể phát âm thanh đoạn này. Nhấn Phát để thử lại.');
       }
     }
   }
@@ -1530,8 +1573,10 @@ export default function AudiobookApp() {
   }
 
   function startPlayback(fromChunk = currentChunkRef.current) {
-    const gen = ++playbackGenRef.current;
+    const gen = ++playRequestIdRef.current;
+    abortInflightTtsRequests();
     setAutoplayBlocked(false);
+    setFetchError('');
     isPlayingRef.current = true;
     setIsPlaying(true);
     playChunk(fromChunk, gen);
@@ -1546,8 +1591,10 @@ export default function AudiobookApp() {
   }
 
   function stopPlayback() {
-    playbackGenRef.current += 1;
+    playRequestIdRef.current += 1;
     activeAudioGenRef.current = -1;
+    activeAudioChunkRef.current = -1;
+    abortInflightTtsRequests();
     stopWordHighlightLoop();
     isPlayingRef.current = false;
     setIsPlaying(false);
@@ -1575,8 +1622,9 @@ export default function AudiobookApp() {
   }
 
   function seekToChunk(targetChunk: number, autoPlay = isPlayingRef.current) {
-    const gen = ++playbackGenRef.current;
+    const gen = ++playRequestIdRef.current;
     activeAudioGenRef.current = -1;
+    activeAudioChunkRef.current = -1;
     stopWordHighlightLoop();
     abortInflightTtsRequests();
     const clamped = Math.max(0, Math.min(targetChunk, Math.max(0, chunksRef.current.length - 1)));
@@ -1705,7 +1753,7 @@ export default function AudiobookApp() {
     audioRef.current = audio;
 
     const onPlaying = () => {
-      const gen = playbackGenRef.current;
+      const gen = playRequestIdRef.current;
       if (!isPlayingRef.current || activeAudioGenRef.current !== gen) return;
       startWordHighlightLoop(currentChunkRef.current, gen);
     };
@@ -1714,55 +1762,64 @@ export default function AudiobookApp() {
       stopWordHighlightLoop();
     };
 
+    const onAudioError = () => {
+      stopWordHighlightLoop();
+      const gen = playRequestIdRef.current;
+      if (!isPlayingRef.current || activeAudioGenRef.current !== gen || !audio.src) return;
+      // Ignore stale errors and never auto-skip on error
+      setIsSynthesizing(false);
+    };
+
     const onEnded = () => {
       stopWordHighlightLoop();
-      const finishedIdx = currentChunkRef.current;
+      const gen = playRequestIdRef.current;
+      if (!isPlayingRef.current || activeAudioGenRef.current !== gen) return;
 
-      if (isPlayingRef.current) {
-        const gen = playbackGenRef.current;
-        const nextIdx = finishedIdx + 1;
-        if (pauseModeRef.current === 'continuous') {
-          console.debug(`[Audifox Transition] mode=continuous delay=0ms (${finishedIdx} -> ${nextIdx})`);
-          playChunkRef.current(nextIdx, gen);
-          return;
-        }
-        // 1.5s natural pause after reading the chapter title
-        if (finishedIdx === 0 && hasTitleChunkRef.current) {
-          console.debug(`[Audifox Transition] mode=paused delay=1500ms (title -> ${nextIdx})`);
-          pauseTimerRef.current = setTimeout(() => {
-            if (isPlayingRef.current && gen === playbackGenRef.current) {
-              playChunkRef.current(nextIdx, gen);
-            }
-          }, 1500);
-        } else {
-          // Clear natural breathing pause: ~350ms between sentences, ~700ms at paragraph breaks
-          const isParagraphBreak =
-            (chunkToParagraphRef.current[finishedIdx] ?? -1) !==
-            (chunkToParagraphRef.current[nextIdx] ?? -1);
-          const delayMs = isParagraphBreak ? 700 : 350;
-          console.debug(
-            `[Audifox Transition] mode=paused delay=${delayMs}ms (${isParagraphBreak ? 'paragraph' : 'sentence'}: ${finishedIdx} -> ${nextIdx})`
-          );
-          pauseTimerRef.current = setTimeout(() => {
-            if (isPlayingRef.current && gen === playbackGenRef.current) {
-              playChunkRef.current(nextIdx, gen);
-            }
-          }, delayMs);
-        }
+      const finishedIdx =
+        activeAudioChunkRef.current >= 0 ? activeAudioChunkRef.current : currentChunkRef.current;
+      const nextIdx = finishedIdx + 1;
+
+      if (pauseModeRef.current === 'continuous') {
+        console.debug(`[Audifox Transition] mode=continuous delay=0ms (${finishedIdx} -> ${nextIdx})`);
+        playChunkRef.current(nextIdx, gen);
+        return;
+      }
+      // 1.5s natural pause after reading the chapter title
+      if (finishedIdx === 0 && hasTitleChunkRef.current) {
+        console.debug(`[Audifox Transition] mode=paused delay=1500ms (title -> ${nextIdx})`);
+        pauseTimerRef.current = setTimeout(() => {
+          if (isPlayingRef.current && gen === playRequestIdRef.current) {
+            playChunkRef.current(nextIdx, gen);
+          }
+        }, 1500);
+      } else {
+        // Clear natural breathing pause: ~350ms between sentences, ~700ms at paragraph breaks
+        const isParagraphBreak =
+          (chunkToParagraphRef.current[finishedIdx] ?? -1) !==
+          (chunkToParagraphRef.current[nextIdx] ?? -1);
+        const delayMs = isParagraphBreak ? 700 : 350;
+        console.debug(
+          `[Audifox Transition] mode=paused delay=${delayMs}ms (${isParagraphBreak ? 'paragraph' : 'sentence'}: ${finishedIdx} -> ${nextIdx})`
+        );
+        pauseTimerRef.current = setTimeout(() => {
+          if (isPlayingRef.current && gen === playRequestIdRef.current) {
+            playChunkRef.current(nextIdx, gen);
+          }
+        }, delayMs);
       }
     };
 
     audio.addEventListener('playing', onPlaying);
     audio.addEventListener('pause', onFreezeOrClear);
     audio.addEventListener('waiting', onFreezeOrClear);
-    audio.addEventListener('error', onFreezeOrClear);
+    audio.addEventListener('error', onAudioError);
     audio.addEventListener('ended', onEnded);
 
     return () => {
       audio.removeEventListener('playing', onPlaying);
       audio.removeEventListener('pause', onFreezeOrClear);
       audio.removeEventListener('waiting', onFreezeOrClear);
-      audio.removeEventListener('error', onFreezeOrClear);
+      audio.removeEventListener('error', onAudioError);
       audio.removeEventListener('ended', onEnded);
       audio.pause();
       audio.src = '';
