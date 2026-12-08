@@ -362,7 +362,7 @@ export function detectSubChapters(
   return markers;
 }
 
-// Split text along sentence boundaries without splitting mid-number or mid-abbreviation
+// Split text along sentence boundaries (standalone ., !, ?) without splitting on ellipses (... / …), numbers, or abbreviations
 function splitSentencesSafe(text: string): string[] {
   const abbrevRe = /(?:^|[\s(])(?:vd|tp|mr|mrs|ms|dr|prof|st|no|tr|ch)\.$/i;
   const sentences: string[] = [];
@@ -377,15 +377,32 @@ function splitSentencesSafe(text: string): string[] {
       continue;
     }
 
-    if (ch === '.' || ch === '!' || ch === '?' || ch === '…' || ch === '。' || ch === '！' || ch === '？') {
+    // Ignore Unicode ellipsis '…' completely
+    if (ch === '…') {
+      continue;
+    }
+
+    if (ch === '.' || ch === '!' || ch === '?' || ch === '。' || ch === '！' || ch === '？') {
+      // Do not split on ellipses (".." or "...")
+      if (ch === '.') {
+        const prevIsDot = i > 0 && text[i - 1] === '.';
+        const nextIsDot = i + 1 < text.length && text[i + 1] === '.';
+        if (prevIsDot || nextIsDot) {
+          while (i + 1 < text.length && text[i + 1] === '.') {
+            i++;
+          }
+          continue;
+        }
+      }
+
       // Do not split mid-number (e.g., 3.14 or 150.000)
       const prev = i > 0 ? text[i - 1] : '';
       const next = i + 1 < text.length ? text[i + 1] : '';
       if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue;
 
-      // Consume consecutive punctuation (e.g., "..." or "?!")
+      // Consume consecutive ! or ? (e.g., "?!") without consuming trailing dots
       let end = i;
-      while (end + 1 < text.length && /[.!?…！？。]/.test(text[end + 1])) {
+      while (end + 1 < text.length && /[!?！？。]/.test(text[end + 1])) {
         end++;
       }
 
@@ -411,54 +428,47 @@ function splitSentencesSafe(text: string): string[] {
   return sentences;
 }
 
-// Split text into balanced TTS-friendly sentence chunks (~150–260 chars)
-export function splitIntoChunks(text: string, maxLen = 240): string[] {
+// Keep each .-terminated sentence as its own chunk; only split excessively long sentences (> maxLen) on ; : - or spaces (never commas)
+export function splitIntoChunks(text: string, maxLen = 280): string[] {
   const chunks: string[] = [];
   const sentences = splitSentencesSafe(text);
 
-  let current = '';
   for (const s of sentences) {
-    if (current.length + s.length + 1 <= maxLen) {
-      current += (current ? ' ' : '') + s;
-    } else {
-      if (current) chunks.push(current);
+    if (s.length <= maxLen) {
+      chunks.push(s);
+      continue;
+    }
 
-      // If single sentence is too long, split at clause boundaries first, then word boundaries
-      if (s.length > maxLen) {
-        const clauses = s.split(/(?<=[,;:\-–—])\s+/);
-        let clauseBuf = '';
-        for (const c of clauses) {
-          const ct = c.trim();
-          if (!ct) continue;
-          if (clauseBuf.length + ct.length + 1 <= maxLen) {
-            clauseBuf += (clauseBuf ? ' ' : '') + ct;
-          } else {
-            if (clauseBuf) chunks.push(clauseBuf);
-            if (ct.length > maxLen) {
-              const words = ct.split(' ');
-              let part = '';
-              for (const w of words) {
-                if (part.length + w.length + 1 <= maxLen) {
-                  part += (part ? ' ' : '') + w;
-                } else {
-                  if (part) chunks.push(part);
-                  part = w;
-                }
-              }
-              clauseBuf = part;
+    // Excessively long single sentence: split on strong non-comma clause breaks (; : — –) first, then word boundaries
+    const clauses = s.split(/(?<=[;:\-–—])\s+/);
+    let clauseBuf = '';
+    for (const c of clauses) {
+      const ct = c.trim();
+      if (!ct) continue;
+      if (clauseBuf.length + ct.length + 1 <= maxLen) {
+        clauseBuf += (clauseBuf ? ' ' : '') + ct;
+      } else {
+        if (clauseBuf) chunks.push(clauseBuf);
+        if (ct.length > maxLen) {
+          const words = ct.split(/\s+/);
+          let part = '';
+          for (const w of words) {
+            if (part.length + w.length + 1 <= maxLen) {
+              part += (part ? ' ' : '') + w;
             } else {
-              clauseBuf = ct;
+              if (part) chunks.push(part);
+              part = w;
             }
           }
+          clauseBuf = part;
+        } else {
+          clauseBuf = ct;
         }
-        current = clauseBuf;
-      } else {
-        current = s;
       }
     }
+    if (clauseBuf) chunks.push(clauseBuf);
   }
 
-  if (current) chunks.push(current);
   return chunks.filter((c) => /[\p{L}\p{N}]/u.test(c));
 }
 

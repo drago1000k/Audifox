@@ -170,6 +170,9 @@ export default function AudiobookApp() {
   const [calibratedCharsPerMin, setCalibratedCharsPerMin] = useState<number | null>(null);
   const isPlayingRef = useRef(false);
   const currentChunkRef = useRef(0);
+  const activeSegmentIndexRef = useRef(-1);
+  const activeChunkIndexRef = useRef(0);
+  const paragraphToChunkStartRef = useRef<number[]>([]);
   const chunksRef = useRef<string[]>([]);
   const chunkToParagraphRef = useRef<number[]>([]);
   const chunkOffsetInParagraphRef = useRef<number[]>([]);
@@ -594,7 +597,7 @@ export default function AudiobookApp() {
       chunkToParagraph: cToP,
       chunkOffsetInParagraph: cOffsets,
       hasTitleChunk,
-    } = buildParagraphChunks(newParagraphs, 120, chapterTitle);
+    } = buildParagraphChunks(newParagraphs, 280, chapterTitle);
 
     const detectedSubs = detectSubChapters(newParagraphs, pToC);
     const clampedStart = Math.max(0, Math.min(startChunk, Math.max(0, newChunks.length - 1)));
@@ -605,12 +608,17 @@ export default function AudiobookApp() {
     setChunks(newChunks);
     chunksRef.current = newChunks;
     setParagraphToChunkStart(pToC);
+    paragraphToChunkStartRef.current = pToC;
     setChunkToParagraph(cToP);
     chunkToParagraphRef.current = cToP;
     chunkOffsetInParagraphRef.current = cOffsets;
     setCurrentChunk(clampedStart);
     currentChunkRef.current = clampedStart;
-    setActiveParagraph(cToP[clampedStart] ?? -1);
+    const initSegIdx = cToP[clampedStart] ?? -1;
+    activeSegmentIndexRef.current = initSegIdx;
+    activeChunkIndexRef.current =
+      initSegIdx >= 0 ? Math.max(0, clampedStart - (pToC[initSegIdx] ?? clampedStart)) : 0;
+    setActiveParagraph(initSegIdx);
 
     blobCache.current.forEach((url) => URL.revokeObjectURL(url));
     blobCache.current.clear();
@@ -1611,10 +1619,13 @@ export default function AudiobookApp() {
 
     setCurrentChunk(index);
     currentChunkRef.current = index;
+    const pIdx = chunkToParagraphRef.current[index] ?? -1;
+    activeSegmentIndexRef.current = pIdx;
+    activeChunkIndexRef.current =
+      pIdx >= 0 ? Math.max(0, index - (paragraphToChunkStartRef.current[pIdx] ?? index)) : 0;
     persistNowRef.current(index);
 
     // Exact paragraph highlight & smart auto-scroll (paused if user scrolled away)
-    const pIdx = chunkToParagraphRef.current[index] ?? -1;
     setActiveParagraph(pIdx);
     activeParagraphRef.current = pIdx;
     if (autoScrollEnabled && !userScrolledAway && pIdx >= 0 && paragraphRefs.current[pIdx]) {
@@ -1952,6 +1963,9 @@ export default function AudiobookApp() {
     setCurrentChunk(clamped);
     currentChunkRef.current = clamped;
     const pIdx = chunkToParagraphRef.current[clamped] ?? -1;
+    activeSegmentIndexRef.current = pIdx;
+    activeChunkIndexRef.current =
+      pIdx >= 0 ? Math.max(0, clamped - (paragraphToChunkStartRef.current[pIdx] ?? clamped)) : 0;
     setActiveParagraph(pIdx);
     persistNowRef.current(clamped);
 
@@ -2063,7 +2077,13 @@ export default function AudiobookApp() {
 
     const onPlaying = () => {
       const gen = playRequestIdRef.current;
-      if (!isPlayingRef.current || activeAudioGenRef.current !== gen) return;
+      if (
+        !isPlayingRef.current ||
+        activeAudioGenRef.current !== gen ||
+        activeAudioChunkRef.current !== currentChunkRef.current
+      ) {
+        return;
+      }
       setPlaybackStatus('');
       startWordHighlightLoop(currentChunkRef.current, gen);
     };
@@ -2104,10 +2124,15 @@ export default function AudiobookApp() {
         playbackWatchdogRef.current = null;
       }
       const gen = playRequestIdRef.current;
-      if (!isPlayingRef.current || activeAudioGenRef.current !== gen) return;
+      if (
+        !isPlayingRef.current ||
+        activeAudioGenRef.current !== gen ||
+        activeAudioChunkRef.current !== currentChunkRef.current
+      ) {
+        return;
+      }
 
-      const finishedIdx =
-        activeAudioChunkRef.current >= 0 ? activeAudioChunkRef.current : currentChunkRef.current;
+      const finishedIdx = activeAudioChunkRef.current;
       scheduleNextSegmentAfterEnd(finishedIdx, gen);
     };
 
