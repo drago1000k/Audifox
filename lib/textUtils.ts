@@ -459,7 +459,7 @@ export function splitIntoChunks(text: string, maxLen = 240): string[] {
   }
 
   if (current) chunks.push(current);
-  return chunks.filter((c) => c.trim().length > 0);
+  return chunks.filter((c) => /[\p{L}\p{N}]/u.test(c));
 }
 
 // Split into display sentences (for karaoke highlighting)

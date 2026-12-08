@@ -164,6 +164,7 @@ export default function AudiobookApp() {
   const retryCount = useRef<Map<string, number>>(new Map());
   const ttsAbortControllersRef = useRef<Set<AbortController>>(new Set());
   const activePrefetchCountRef = useRef(0);
+  const activeTtsInflightRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const chunkDurationsRef = useRef<Map<number, number>>(new Map());
   const [calibratedCharsPerMin, setCalibratedCharsPerMin] = useState<number | null>(null);
@@ -326,6 +327,11 @@ export default function AudiobookApp() {
       clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
@@ -475,6 +481,11 @@ export default function AudiobookApp() {
       clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
@@ -560,7 +571,7 @@ export default function AudiobookApp() {
       chunkToParagraph: cToP,
       chunkOffsetInParagraph: cOffsets,
       hasTitleChunk,
-    } = buildParagraphChunks(newParagraphs, 240, chapterTitle);
+    } = buildParagraphChunks(newParagraphs, 120, chapterTitle);
 
     const detectedSubs = detectSubChapters(newParagraphs, pToC);
     const clampedStart = Math.max(0, Math.min(startChunk, Math.max(0, newChunks.length - 1)));
@@ -776,6 +787,11 @@ export default function AudiobookApp() {
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
     }
     if (audioRef.current) {
       audioRef.current.pause();
@@ -1119,6 +1135,7 @@ export default function AudiobookApp() {
       const retries = retryCount.current.get(cacheKey) || 0;
       const controller = new AbortController();
       ttsAbortControllersRef.current.add(controller);
+      activeTtsInflightRef.current += 1;
 
       try {
         const res = await fetch('/api/tts', {
@@ -1133,7 +1150,14 @@ export default function AudiobookApp() {
           }),
         });
 
-        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        if (!res.ok) {
+          let detail = '';
+          try {
+            const errBody = await res.json();
+            if (errBody?.error) detail = `: ${errBody.error}`;
+          } catch {}
+          throw new Error(`TTS HTTP ${res.status}${detail}`);
+        }
 
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
@@ -1162,6 +1186,7 @@ export default function AudiobookApp() {
         }
         throw err;
       } finally {
+        activeTtsInflightRef.current = Math.max(0, activeTtsInflightRef.current - 1);
         ttsAbortControllersRef.current.delete(controller);
         fetchingRef.current.delete(cacheKey);
       }
@@ -1189,6 +1214,11 @@ export default function AudiobookApp() {
     }
     chunkDurationsRef.current.clear();
     setCalibratedCharsPerMin(null);
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
@@ -1204,6 +1234,11 @@ export default function AudiobookApp() {
   function handleSpeedChange(newSpeed: number) {
     setSpeed(newSpeed);
     speedRef.current = newSpeed;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
     if (audioRef.current) {
       audioRef.current.playbackRate = newSpeed;
     }
@@ -1223,10 +1258,15 @@ export default function AudiobookApp() {
   function prefetchChunks(fromIndex: number) {
     const c = chunksRef.current;
     const lookaheadEnd = Math.min(fromIndex + 3, c.length);
-    const MAX_PREFETCH_CONCURRENCY = 2;
+    const MAX_PREFETCH_CONCURRENCY = 1;
+    const PREFETCH_SPACING_MS = 250;
 
     const pump = () => {
       if (!isPlayingRef.current) return;
+      if (activeTtsInflightRef.current > 0 && activePrefetchCountRef.current === 0) {
+        setTimeout(pump, PREFETCH_SPACING_MS);
+        return;
+      }
       while (activePrefetchCountRef.current < MAX_PREFETCH_CONCURRENCY) {
         let nextIdx: number | null = null;
         for (let i = fromIndex; i < lookaheadEnd; i++) {
@@ -1243,7 +1283,7 @@ export default function AudiobookApp() {
           .catch(() => {})
           .finally(() => {
             activePrefetchCountRef.current = Math.max(0, activePrefetchCountRef.current - 1);
-            pump();
+            setTimeout(pump, PREFETCH_SPACING_MS);
           });
       }
     };
@@ -1378,6 +1418,87 @@ export default function AudiobookApp() {
     wordRafRef.current = requestAnimationFrame(tick);
   }
 
+  function scheduleNextSegmentAfterEnd(finishedIdx: number, gen: number) {
+    if (!isPlayingRef.current || gen !== playRequestIdRef.current) return;
+    const nextIdx = finishedIdx + 1;
+
+    if (pauseModeRef.current === 'continuous') {
+      console.debug(`[Audifox Transition] mode=continuous delay=0ms (${finishedIdx} -> ${nextIdx})`);
+      playChunkRef.current(nextIdx, gen);
+      return;
+    }
+    // 1.5s natural pause after reading the chapter title
+    if (finishedIdx === 0 && hasTitleChunkRef.current) {
+      console.debug(`[Audifox Transition] mode=paused delay=1500ms (title -> ${nextIdx})`);
+      pauseTimerRef.current = setTimeout(() => {
+        if (isPlayingRef.current && gen === playRequestIdRef.current) {
+          playChunkRef.current(nextIdx, gen);
+        }
+      }, 1500);
+    } else {
+      // Clear natural breathing pause: ~350ms between sentences, ~700ms at paragraph breaks
+      const isParagraphBreak =
+        (chunkToParagraphRef.current[finishedIdx] ?? -1) !==
+        (chunkToParagraphRef.current[nextIdx] ?? -1);
+      const delayMs = isParagraphBreak ? 700 : 350;
+      console.debug(
+        `[Audifox Transition] mode=paused delay=${delayMs}ms (${isParagraphBreak ? 'paragraph' : 'sentence'}: ${finishedIdx} -> ${nextIdx})`
+      );
+      pauseTimerRef.current = setTimeout(() => {
+        if (isPlayingRef.current && gen === playRequestIdRef.current) {
+          playChunkRef.current(nextIdx, gen);
+        }
+      }, delayMs);
+    }
+  }
+
+  function speakWithBrowserFallback(chunkText: string, index: number, gen: number): boolean {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+    try {
+      const voices = window.speechSynthesis.getVoices();
+      const viVoice =
+        voices.find((v) => v.lang.toLowerCase() === 'vi-vn') ||
+        voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
+      if (!viVoice) {
+        // Never fall back to an English or non-Vietnamese voice
+        return false;
+      }
+
+      const spokenText = buildSpokenSegment(chunkText);
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(spokenText);
+      utterance.voice = viVoice;
+      utterance.lang = viVoice.lang || 'vi-VN';
+      utterance.rate = Math.max(0.5, Math.min(2, speedRef.current));
+      utterance.volume = Math.max(0, Math.min(1, volume));
+
+      utterance.onend = () => {
+        if (!isPlayingRef.current || gen !== playRequestIdRef.current) return;
+        scheduleNextSegmentAfterEnd(index, gen);
+      };
+      utterance.onerror = (ev) => {
+        if (gen !== playRequestIdRef.current || !isPlayingRef.current) return;
+        if (ev.error === 'canceled' || ev.error === 'interrupted') return;
+        // Never unexpectedly stop mid-chapter; retry same segment after brief backoff
+        setFetchError('Âm thanh gặp sự cố tạm thời — đang thử lại đoạn hiện tại...');
+        pauseTimerRef.current = setTimeout(() => {
+          if (isPlayingRef.current && gen === playRequestIdRef.current) {
+            playChunkRef.current(index, gen);
+          }
+        }, 1200);
+      };
+
+      activeAudioGenRef.current = gen;
+      activeAudioChunkRef.current = index;
+      window.speechSynthesis.speak(utterance);
+      prefetchChunks(index + 1);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function playChunk(index: number, gen = playRequestIdRef.current) {
     if (!isPlayingRef.current || gen !== playRequestIdRef.current) return;
     activeAudioGenRef.current = -1;
@@ -1452,10 +1573,21 @@ export default function AudiobookApp() {
       setIsSynthesizing(false);
       const isAborted = err instanceof DOMException && err.name === 'AbortError';
       if (!isAborted && isPlayingRef.current) {
-        // Never skip to the next segment when retries are exhausted; pause on the current segment
-        isPlayingRef.current = false;
-        setIsPlaying(false);
-        setFetchError('Không thể tải âm thanh cho đoạn này sau nhiều lần thử. Nhấn Phát để thử lại.');
+        console.warn('[Audifox TTS] Falling back to browser speechSynthesis for segment:', index, err);
+        if (speakWithBrowserFallback(c[index], index, gen)) {
+          setAutoplayBlocked(false);
+          setFetchError('');
+          return;
+        }
+        // Fallback unavailable: keep playing state active and retry the SAME segment
+        console.error('[Audifox TTS] Segment synthesis failed, scheduling retry:', index, err);
+        const detail = err instanceof Error ? err.message : 'Lỗi kết nối TTS';
+        setFetchError(`Đang chờ kết nối âm thanh (${detail}) — tự động thử lại...`);
+        pauseTimerRef.current = setTimeout(() => {
+          if (isPlayingRef.current && gen === playRequestIdRef.current) {
+            playChunkRef.current(index, gen);
+          }
+        }, 1500);
       }
       return;
     }
@@ -1522,10 +1654,18 @@ export default function AudiobookApp() {
         return;
       }
       if (isPlayingRef.current) {
-        // Stay on the current segment rather than silently skipping forward
-        isPlayingRef.current = false;
-        setIsPlaying(false);
-        setFetchError('Không thể phát âm thanh đoạn này. Nhấn Phát để thử lại.');
+        // Never unexpectedly stop mid-chapter; fall back or retry the SAME segment
+        if (speakWithBrowserFallback(c[index], index, gen)) {
+          setAutoplayBlocked(false);
+          setFetchError('');
+          return;
+        }
+        setFetchError('Âm thanh đoạn này tải chậm — đang tự động thử lại...');
+        pauseTimerRef.current = setTimeout(() => {
+          if (isPlayingRef.current && gen === playRequestIdRef.current) {
+            playChunkRef.current(index, gen);
+          }
+        }, 1200);
       }
     }
   }
@@ -1603,6 +1743,11 @@ export default function AudiobookApp() {
       clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
     }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.removeAttribute('src');
@@ -1631,6 +1776,11 @@ export default function AudiobookApp() {
     if (pauseTimerRef.current) {
       clearTimeout(pauseTimerRef.current);
       pauseTimerRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
     }
     if (audioRef.current) {
       audioRef.current.pause();
@@ -1777,36 +1927,7 @@ export default function AudiobookApp() {
 
       const finishedIdx =
         activeAudioChunkRef.current >= 0 ? activeAudioChunkRef.current : currentChunkRef.current;
-      const nextIdx = finishedIdx + 1;
-
-      if (pauseModeRef.current === 'continuous') {
-        console.debug(`[Audifox Transition] mode=continuous delay=0ms (${finishedIdx} -> ${nextIdx})`);
-        playChunkRef.current(nextIdx, gen);
-        return;
-      }
-      // 1.5s natural pause after reading the chapter title
-      if (finishedIdx === 0 && hasTitleChunkRef.current) {
-        console.debug(`[Audifox Transition] mode=paused delay=1500ms (title -> ${nextIdx})`);
-        pauseTimerRef.current = setTimeout(() => {
-          if (isPlayingRef.current && gen === playRequestIdRef.current) {
-            playChunkRef.current(nextIdx, gen);
-          }
-        }, 1500);
-      } else {
-        // Clear natural breathing pause: ~350ms between sentences, ~700ms at paragraph breaks
-        const isParagraphBreak =
-          (chunkToParagraphRef.current[finishedIdx] ?? -1) !==
-          (chunkToParagraphRef.current[nextIdx] ?? -1);
-        const delayMs = isParagraphBreak ? 700 : 350;
-        console.debug(
-          `[Audifox Transition] mode=paused delay=${delayMs}ms (${isParagraphBreak ? 'paragraph' : 'sentence'}: ${finishedIdx} -> ${nextIdx})`
-        );
-        pauseTimerRef.current = setTimeout(() => {
-          if (isPlayingRef.current && gen === playRequestIdRef.current) {
-            playChunkRef.current(nextIdx, gen);
-          }
-        }, delayMs);
-      }
+      scheduleNextSegmentAfterEnd(finishedIdx, gen);
     };
 
     audio.addEventListener('playing', onPlaying);
@@ -1834,6 +1955,11 @@ export default function AudiobookApp() {
 
   // Keep audio volume/speed in sync
   useEffect(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
     if (audioRef.current) {
       audioRef.current.volume = volume;
       audioRef.current.playbackRate = speed;
@@ -2392,9 +2518,20 @@ export default function AudiobookApp() {
 
           {/* Error */}
           {fetchError && (
-            <div className="mt-2 flex items-center gap-2 text-red-400 text-sm">
-              <AlertCircle size={14} />
-              {fetchError}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-red-300 text-xs sm:text-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle size={14} className="shrink-0 text-red-400" />
+                <span className="break-words">{fetchError}</span>
+              </div>
+              {chunks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => startPlayback(currentChunkRef.current)}
+                  className="px-3 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] text-xs font-bold shrink-0 inline-flex items-center gap-1 transition-colors"
+                >
+                  <RotateCcw size={12} /> Thử lại
+                </button>
+              )}
             </div>
           )}
 
@@ -3010,11 +3147,24 @@ export default function AudiobookApp() {
                 ))}
               </div>
               {title && (
-                <div className="text-center text-xs sm:text-sm font-medium text-[#F3F4F6] truncate">
+                <div className="text-center text-xs sm:text-sm font-medium text-[#F5EFE6] truncate">
                   {title.normalize('NFC')}
                 </div>
               )}
             </div>
+
+            {fetchError && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-red-500/15 border border-red-500/35 px-3 py-1.5 text-xs text-red-200">
+                <span className="truncate">{fetchError}</span>
+                <button
+                  type="button"
+                  onClick={() => startPlayback(currentChunkRef.current)}
+                  className="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] text-[11px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors"
+                >
+                  <RotateCcw size={11} /> Thử lại
+                </button>
+              </div>
+            )}
 
             {/* Smooth Amber Progress Slider */}
             <div className="flex items-center gap-2.5">
@@ -3113,29 +3263,9 @@ export default function AudiobookApp() {
                     className="w-20 accent-amber-500"
                   />
                 </div>
-
-                <label className="sm:hidden flex items-center gap-1.5 text-xs cursor-pointer shrink-0">
-                  <div
-                    className={`w-8 h-4 rounded-full relative transition-colors ${autoNext ? 'bg-amber-500' : 'bg-stone-600'}`}
-                    onClick={() => setAutoNext(a => !a)}
-                  >
-                    <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${autoNext ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                  </div>
-                  <span>Tự chuyển</span>
-                </label>
               </div>
 
               <div className="grid grid-cols-4 sm:flex items-center gap-1.5 sm:gap-2">
-                <label className="hidden sm:flex items-center gap-1.5 text-xs cursor-pointer">
-                  <div
-                    className={`w-8 h-4 rounded-full relative transition-colors ${autoNext ? 'bg-amber-500' : 'bg-stone-600'}`}
-                    onClick={() => setAutoNext(a => !a)}
-                  >
-                    <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform ${autoNext ? 'translate-x-4' : 'translate-x-0.5'}`} />
-                  </div>
-                  <span>Tự chuyển</span>
-                </label>
-
                 <div className="flex items-center gap-1 text-xs min-w-0">
                   <Timer size={13} className="opacity-60 hidden sm:inline shrink-0" />
                   <select

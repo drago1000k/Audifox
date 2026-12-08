@@ -242,25 +242,25 @@ function buildBookmarkletScript(origin: string): string {
   try{if(typeof BroadcastChannel!=='undefined'){bc=new BroadcastChannel('audifox-bridge');}}catch(e){}
   var bar=document.createElement('div');
   bar.id='audifox-bridge-bar';
-  bar.style.cssText='position:fixed;right:14px;bottom:14px;z-index:2147483647;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:9999px;background:rgba(14,16,26,0.94);color:#F3F4F6;border:1px solid rgba(139,92,246,0.45);box-shadow:0 8px 24px rgba(0,0,0,0.4);font:600 12px/1.2 system-ui,-apple-system,sans-serif;backdrop-filter:blur(8px)';
+  bar.style.cssText='position:fixed;right:14px;bottom:14px;z-index:2147483647;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:9999px;background:rgba(27,23,20,0.94);color:#F5EFE6;border:1px solid rgba(245,158,11,0.25);box-shadow:0 8px 24px rgba(0,0,0,0.45);font:600 12px/1.2 system-ui,-apple-system,sans-serif;backdrop-filter:blur(10px)';
   var statusSpan=document.createElement('span');
   statusSpan.textContent='Audifox';
-  statusSpan.style.cssText='color:#C4B5FD;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+  statusSpan.style.cssText='color:#FCD34D;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
   var toggleBtn=document.createElement('button');
   toggleBtn.type='button';
   function renderToggle(){
     toggleBtn.textContent=autoNext?'Auto Next: ON':'Auto Next: OFF';
-    toggleBtn.style.cssText='cursor:pointer;border:1px solid '+(autoNext?'#8B5CF6':'rgba(255,255,255,0.18)')+';background:'+(autoNext?'rgba(139,92,246,0.28)':'rgba(255,255,255,0.06)')+';color:'+(autoNext?'#F5F3FF':'#D1D5DB')+';padding:4px 9px;border-radius:9999px;font:600 11px/1 system-ui,sans-serif;';
+    toggleBtn.style.cssText='cursor:pointer;border:1px solid '+(autoNext?'rgba(245,158,11,0.7)':'rgba(255,245,230,0.16)')+';background:'+(autoNext?'rgba(245,158,11,0.22)':'rgba(255,245,230,0.06)')+';color:'+(autoNext?'#FCD34D':'#A69B8D')+';padding:4px 9px;border-radius:9999px;font:600 11px/1 system-ui,sans-serif;';
   }
   renderToggle();
   var nextBtn=document.createElement('button');
   nextBtn.type='button';
   nextBtn.textContent='Chương tiếp ▶';
-  nextBtn.style.cssText='cursor:pointer;border:none;background:#7C3AED;color:#fff;padding:4px 10px;border-radius:9999px;font:600 11px/1 system-ui,sans-serif;';
+  nextBtn.style.cssText='cursor:pointer;border:none;background:linear-gradient(135deg,#F59E0B,#D97706);color:#12100E;padding:5px 11px;border-radius:9999px;font:700 11px/1 system-ui,sans-serif;';
   var closeBtn=document.createElement('button');
   closeBtn.type='button';
   closeBtn.textContent='×';
-  closeBtn.style.cssText='cursor:pointer;border:none;background:transparent;color:#9CA3AF;padding:2px 5px;font:700 14px/1 system-ui,sans-serif;';
+  closeBtn.style.cssText='cursor:pointer;border:none;background:transparent;color:#A69B8D;padding:2px 5px;font:700 14px/1 system-ui,sans-serif;';
   bar.appendChild(statusSpan);
   bar.appendChild(toggleBtn);
   bar.appendChild(nextBtn);
@@ -349,7 +349,7 @@ function buildBookmarkletScript(origin: string): string {
           if(finalExtract&&finalExtract.content.length>=120){
             sendChapter(finalExtract);
           }else{
-            statusSpan.textContent='Đã đồng bộ';
+            statusSpan.textContent=autoNext?'Đã đồng bộ (Auto Next)':'Đã đồng bộ';
           }
         },280);
       }
