@@ -1284,9 +1284,9 @@ export default function AudiobookApp() {
 
   function prefetchChunks(fromIndex: number) {
     const c = chunksRef.current;
-    const lookaheadEnd = Math.min(fromIndex + 3, c.length);
+    const lookaheadEnd = Math.min(fromIndex + 1, c.length);
     const MAX_PREFETCH_CONCURRENCY = 1;
-    const PREFETCH_SPACING_MS = 250;
+    const PREFETCH_SPACING_MS = 350;
 
     const pump = () => {
       if (!isPlayingRef.current) return;
@@ -1310,11 +1310,10 @@ export default function AudiobookApp() {
           .catch(() => {})
           .finally(() => {
             activePrefetchCountRef.current = Math.max(0, activePrefetchCountRef.current - 1);
-            setTimeout(pump, PREFETCH_SPACING_MS);
           });
       }
     };
-    pump();
+    setTimeout(pump, PREFETCH_SPACING_MS);
   }
 
   async function prefetchNextChapter() {
@@ -1570,14 +1569,24 @@ export default function AudiobookApp() {
       setIsSynthesizing(false);
       const isAborted = err instanceof DOMException && err.name === 'AbortError';
       if (!isAborted && isPlayingRef.current) {
-        // Never auto-skip on error: pause cleanly on the current chunk and show 1-tap Retry
-        console.error('[Audifox TTS] Retries exhausted for chunk, pausing on current chunk:', index, err);
-        const detail = err instanceof Error ? err.message : 'Lỗi kết nối TTS';
+        const attempts = (segmentRetryAttemptsRef.current.get(index) || 0) + 1;
+        segmentRetryAttemptsRef.current.set(index, attempts);
+        if (attempts <= 1) {
+          setPlaybackStatus('Đang tạo giọng đọc...');
+          if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
+          pauseTimerRef.current = setTimeout(() => {
+            if (isPlayingRef.current && gen === playRequestIdRef.current) {
+              const retryGen = ++playRequestIdRef.current;
+              playChunkRef.current(index, retryGen);
+            }
+          }, 600);
+          return;
+        }
+        segmentRetryAttemptsRef.current.delete(index);
         playRequestIdRef.current += 1;
         isPlayingRef.current = false;
         setIsPlaying(false);
         setPlaybackStatus('');
-        setFetchError(`Không thể tải âm thanh (${detail}). Nhấn Thử lại để phát tiếp đoạn này.`);
       }
       return;
     }
@@ -1667,14 +1676,13 @@ export default function AudiobookApp() {
             const retryGen = ++playRequestIdRef.current;
             playChunkRef.current(index, retryGen);
           } else {
-            // Never silently skip ahead when real playback did not occur; pause cleanly for 1-tap Resume/Retry
+            // Pause quietly on current chunk without showing alarming error banners
             watchdogAttemptsRef.current.delete(index);
             playRequestIdRef.current += 1;
             isPlayingRef.current = false;
             setIsPlaying(false);
             setPlaybackStatus('');
             setAutoplayBlocked(true);
-            setFetchError('Trình duyệt chưa phát được âm thanh đoạn này. Chạm để phát lại.');
           }
         }
       }, 2500);
@@ -1708,7 +1716,6 @@ export default function AudiobookApp() {
         setIsPlaying(false);
         setPlaybackStatus('');
         setAutoplayBlocked(true);
-        setFetchError('Không thể phát âm thanh đoạn này. Nhấn Thử lại để tiếp tục.');
       }
     }
   }
@@ -2008,17 +2015,11 @@ export default function AudiobookApp() {
 
       // Only advance after verifying real audio playback occurred
       if (!Number.isFinite(audio.duration) || audio.duration <= 0.2 || audio.currentTime <= 0.2) {
-        console.warn('[Audifox Audio] Ended without real playback; pausing for 1-tap resume:', {
-          duration: audio.duration,
-          currentTime: audio.currentTime,
-          chunk: currentChunkRef.current,
-        });
         playRequestIdRef.current += 1;
         isPlayingRef.current = false;
         setIsPlaying(false);
         setPlaybackStatus('');
         setAutoplayBlocked(true);
-        setFetchError('Âm thanh chưa phát thực sự — nhấn để phát lại đoạn hiện tại.');
         return;
       }
 
@@ -3255,23 +3256,10 @@ export default function AudiobookApp() {
               )}
             </div>
 
-            {!fetchError && playbackStatus && (
+            {playbackStatus && (
               <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-amber-300/90">
                 <Loader2 size={11} className="animate-spin shrink-0" />
                 <span className="truncate">{playbackStatus}</span>
-              </div>
-            )}
-
-            {fetchError && (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-red-500/15 border border-red-500/35 px-3 py-1.5 text-xs text-red-200">
-                <span className="truncate">{fetchError}</span>
-                <button
-                  type="button"
-                  onClick={() => startPlayback(currentChunkRef.current)}
-                  className="px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] text-[11px] font-bold shrink-0 inline-flex items-center gap-1 transition-colors"
-                >
-                  <RotateCcw size={11} /> Thử lại
-                </button>
               </div>
             )}
 
