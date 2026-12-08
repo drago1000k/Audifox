@@ -14,12 +14,6 @@ const VOICES = [
   'en-GB-RyanNeural',
 ];
 
-// Minimal valid 24kHz 48kbps mono silent MP3 frame for punctuation-only segments
-const SILENT_MP3_FRAME = Buffer.from(
-  '//PkxAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAEAAABIADAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMAAAAATGF2YzU4LjU0AAAAAAAAAAAAAAAAAAAAJAAAAAAAAAAAA=',
-  'base64'
-);
-
 function sanitizeForSSML(text: string): string {
   return text
     // Strip invalid XML 1.0 control characters and non-characters that break SSML
@@ -90,8 +84,8 @@ async function synthesize(
         settled = true;
         clearTimeout(timeout);
         const buf = Buffer.concat(chunks);
-        if (buf.length === 0) {
-          reject(new Error('Empty audio buffer from upstream TTS'));
+        if (buf.length < 256) {
+          reject(new Error(`Empty or truncated audio buffer (${buf.length} bytes) from upstream TTS`));
           return;
         }
         resolve(buf);
@@ -168,14 +162,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (!/[\p{L}\p{N}]/u.test(cleanedText)) {
-      return new NextResponse(new Uint8Array(SILENT_MP3_FRAME), {
-        status: 200,
-        headers: {
-          'Content-Type': 'audio/mpeg',
-          'Cache-Control': 'public, max-age=86400',
-          'Content-Length': SILENT_MP3_FRAME.length.toString(),
-        },
-      });
+      return NextResponse.json(
+        { status: 400, error: 'text contains no speakable characters' },
+        { status: 400 }
+      );
     }
 
     if (cleanedText.length > 600) {
