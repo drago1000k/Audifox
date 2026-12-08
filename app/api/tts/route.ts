@@ -84,7 +84,7 @@ async function synthesize(
         settled = true;
         clearTimeout(timeout);
         const buf = Buffer.concat(chunks);
-        if (buf.length < 256) {
+        if (buf.length < 512) {
           reject(new Error(`Empty or truncated audio buffer (${buf.length} bytes) from upstream TTS`));
           return;
         }
