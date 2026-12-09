@@ -11,7 +11,6 @@ import {
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  theme: 'dark' | 'sepia' | 'light';
 }
 
 function mapFirebaseError(err: unknown): string {
@@ -43,7 +42,7 @@ function mapFirebaseError(err: unknown): string {
   return msg || 'Đăng nhập thất bại. Vui lòng thử lại.';
 }
 
-export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
+export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -84,24 +83,11 @@ export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
     }
   }
 
-  const inputCls =
-    theme === 'dark'
-      ? 'bg-gray-800 border-gray-700 text-white placeholder-gray-500'
-      : theme === 'sepia'
-        ? 'bg-amber-50 border-amber-300 text-amber-900 placeholder-amber-400'
-        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400';
+  const inputCls = 'bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6] placeholder-[#A69B8D]/65';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
-      <div
-        className={`w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl border ${
-          theme === 'dark'
-            ? 'bg-[#222434] border-white/10 text-[#F3F4F6]'
-            : theme === 'sepia'
-              ? 'bg-amber-50 border-amber-300 text-amber-950'
-              : 'bg-white border-gray-200 text-gray-900'
-        }`}
-      >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-3 sm:p-4">
+      <div className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl p-5 sm:p-6 shadow-2xl border bg-[#1C1510] border-[#FFF5E6]/[0.08] text-[#F5EFE6]">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-bold text-lg">Đăng nhập & Đồng bộ Tủ truyện</h3>
           <button onClick={onClose} className="opacity-70 hover:opacity-100 p-1">
@@ -119,7 +105,7 @@ export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
           disabled={loading}
           className="w-full py-2.5 px-4 rounded-xl bg-white text-gray-900 border border-gray-300 hover:bg-gray-100 font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm disabled:opacity-50 mb-4"
         >
-          <span className="font-bold text-base text-indigo-600">G</span>
+          <span className="font-bold text-base text-amber-600">G</span>
           Tiếp tục với Google
         </button>
 
@@ -130,12 +116,12 @@ export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
         </div>
 
         {/* Email/Password Tabs */}
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/15 mb-4">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/25 mb-4">
           <button
             type="button"
             onClick={() => { setMode('login'); setError(''); }}
-            className={`py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              mode === 'login' ? 'bg-indigo-600 text-white' : 'opacity-70 hover:opacity-100'
+            className={`py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+              mode === 'login' ? 'bg-amber-500 text-[#12100E]' : 'opacity-70 hover:opacity-100'
             }`}
           >
             Đăng nhập
@@ -143,8 +129,8 @@ export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
           <button
             type="button"
             onClick={() => { setMode('register'); setError(''); }}
-            className={`py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
-              mode === 'register' ? 'bg-indigo-600 text-white' : 'opacity-70 hover:opacity-100'
+            className={`py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+              mode === 'register' ? 'bg-amber-500 text-[#12100E]' : 'opacity-70 hover:opacity-100'
             }`}
           >
             Đăng ký tài khoản mới
@@ -160,7 +146,7 @@ export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Email của bạn"
-              className={`w-full pl-9 pr-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputCls}`}
+              className={`w-full pl-9 pr-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 ${inputCls}`}
             />
           </div>
 
@@ -173,7 +159,7 @@ export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Mật khẩu (tối thiểu 6 ký tự)"
-              className={`w-full pl-9 pr-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputCls}`}
+              className={`w-full pl-9 pr-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 ${inputCls}`}
             />
           </div>
 
@@ -187,7 +173,7 @@ export default function AuthModal({ isOpen, onClose, theme }: AuthModalProps) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+            className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#12100E] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
           >
             {loading ? (
               <Loader2 size={16} className="animate-spin" />

@@ -27,7 +27,6 @@ interface BookshelfModalProps {
   userLabel?: string;
   onOpenAuth: () => void;
   onSignOut: () => void;
-  theme: 'dark' | 'sepia' | 'light';
 }
 
 function formatRelativeTime(ts: number): string {
@@ -59,7 +58,6 @@ export default function BookshelfModal({
   userLabel,
   onOpenAuth,
   onSignOut,
-  theme,
 }: BookshelfModalProps) {
   const [menuState, setMenuState] = useState<{
     item: BookshelfEntry;
@@ -95,15 +93,7 @@ export default function BookshelfModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-2.5 sm:p-5">
-      <div
-        className={`w-full max-w-5xl max-h-[90vh] flex flex-col rounded-3xl shadow-2xl border transition-all ${
-          theme === 'dark'
-            ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]'
-            : theme === 'sepia'
-              ? 'bg-amber-50 border-amber-300 text-amber-950'
-              : 'bg-white border-gray-200 text-gray-900'
-        }`}
-      >
+      <div className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-3xl shadow-2xl border transition-all bg-[#1C1510] border-[#FFF5E6]/[0.08] text-[#F5EFE6]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-current/10 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -114,7 +104,7 @@ export default function BookshelfModal({
               <h3 className="font-bold text-base sm:text-lg tracking-tight leading-tight">
                 Tủ truyện của bạn
               </h3>
-              <p className={`text-[11px] ${theme === 'dark' ? 'text-zinc-400' : 'text-gray-500'}`}>
+              <p className="text-[11px] text-[#A69B8D]">
                 {items.length} truyện đã lưu
               </p>
             </div>
@@ -129,11 +119,7 @@ export default function BookshelfModal({
         </div>
 
         {/* Account Sync Header ("Đồng bộ tài khoản") */}
-        <div
-          className={`px-4 sm:px-6 py-3 border-b border-current/10 shrink-0 flex flex-wrap items-center justify-between gap-2.5 ${
-            theme === 'dark' ? 'bg-white/[0.02]' : 'bg-black/[0.02]'
-          }`}
-        >
+        <div className="px-4 sm:px-6 py-3 border-b border-current/10 shrink-0 flex flex-wrap items-center justify-between gap-2.5 bg-white/[0.02]">
           {isLoggedIn ? (
             <>
               <div className="min-w-0 flex items-center gap-2.5">
@@ -149,7 +135,7 @@ export default function BookshelfModal({
                     </strong>
                   </div>
                   {effectiveSyncAt && (
-                    <div className={`text-[11px] mt-0.5 ${theme === 'dark' ? 'text-zinc-400' : 'text-gray-500'}`}>
+                    <div className="text-[11px] mt-0.5 text-[#A69B8D]">
                       Lần đồng bộ cuối: {formatRelativeTime(effectiveSyncAt)}
                     </div>
                   )}
@@ -158,19 +144,15 @@ export default function BookshelfModal({
               <button
                 type="button"
                 onClick={onSignOut}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors shrink-0 ${
-                  theme === 'dark'
-                    ? 'border-white/10 bg-white/[0.04] text-zinc-300 hover:text-red-400 hover:bg-red-500/10 hover:border-red-500/30'
-                    : 'border-current/15 bg-black/[0.03] hover:text-red-600 hover:bg-red-500/10 hover:border-red-400/40'
-                }`}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-medium transition-colors shrink-0 border-[#FFF5E6]/10 bg-white/[0.04] text-[#F5EFE6] hover:text-red-400 hover:bg-red-500/10 hover:border-red-500/30"
               >
                 Gỡ tài khoản
               </button>
             </>
           ) : (
             <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
-              <p className={`text-xs flex items-center gap-1.5 ${theme === 'dark' ? 'text-zinc-300' : 'text-gray-600'}`}>
-                <CloudOff size={14} className="text-[#8B5CF6] shrink-0" />
+              <p className="text-xs flex items-center gap-1.5 text-[#A69B8D]">
+                <CloudOff size={14} className="text-amber-400 shrink-0" />
                 <span>Đang lưu cục bộ. Đăng nhập để đồng bộ trên mọi thiết bị.</span>
               </p>
               <button
@@ -178,7 +160,7 @@ export default function BookshelfModal({
                   onClose();
                   onOpenAuth();
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] hover:brightness-110 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0"
               >
                 <LogIn size={14} /> Đăng nhập
               </button>
@@ -207,11 +189,7 @@ export default function BookshelfModal({
                 return (
                   <div
                     key={item.seriesKey}
-                    className={`group rounded-2xl border overflow-hidden flex flex-col transition-all duration-200 ${
-                      theme === 'dark'
-                        ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] hover:border-amber-500/50 hover:shadow-lg hover:shadow-amber-950/30'
-                        : 'border-current/15 bg-black/[0.03] hover:border-amber-500/45'
-                    }`}
+                    className="group rounded-2xl border overflow-hidden flex flex-col transition-all duration-200 bg-[#241A13] border-[#FFF5E6]/[0.08] hover:border-amber-500/50"
                   >
                     {/* Rich Visual Cover Header */}
                     <div
@@ -253,11 +231,7 @@ export default function BookshelfModal({
                         <div className="font-semibold text-sm leading-snug line-clamp-2 min-h-[2.5rem]">
                           {item.seriesName}
                         </div>
-                        <div
-                          className={`text-xs truncate mt-1 ${
-                            theme === 'dark' ? 'text-zinc-300' : 'text-gray-600'
-                          }`}
-                        >
+                        <div className="text-xs truncate mt-1 text-[#A69B8D]">
                           {item.chapterTitle || 'Chương đã lưu'}
                         </div>
                       </div>
@@ -265,10 +239,10 @@ export default function BookshelfModal({
                       {/* Progress Bar & Time */}
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-[11px] tabular-nums">
-                          <span className={theme === 'dark' ? 'text-zinc-300' : 'text-gray-600'}>
+                          <span className="text-[#F5EFE6]/85">
                             {pct}%
                           </span>
-                          <span className={`flex items-center gap-1 ${theme === 'dark' ? 'text-zinc-400' : 'text-gray-500'}`}>
+                          <span className="flex items-center gap-1 text-[#A69B8D]">
                             <Clock size={10} />
                             {formatRelativeTime(item.updatedAt)}
                           </span>
@@ -308,13 +282,7 @@ export default function BookshelfModal({
             <div
               style={{ top: menuState.top, left: menuState.left }}
               onClick={(e) => e.stopPropagation()}
-              className={`fixed w-[152px] rounded-xl border shadow-2xl p-1.5 ${
-                theme === 'dark'
-                  ? 'bg-[#26283B] border-white/15 text-[#F3F4F6]'
-                  : theme === 'sepia'
-                    ? 'bg-amber-50 border-amber-300 text-amber-950'
-                    : 'bg-white border-gray-200 text-gray-900'
-              }`}
+              className="fixed w-[152px] rounded-xl border shadow-2xl p-1.5 bg-[#241A13] border-[#FFF5E6]/15 text-[#F5EFE6]"
             >
               <button
                 type="button"
@@ -342,16 +310,10 @@ export default function BookshelfModal({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-sm rounded-2xl border p-5 shadow-2xl ${
-                theme === 'dark'
-                  ? 'bg-[#1D1F2E] border-white/15 text-[#F3F4F6]'
-                  : theme === 'sepia'
-                    ? 'bg-amber-50 border-amber-300 text-amber-950'
-                    : 'bg-white border-gray-200 text-gray-900'
-              }`}
+              className="w-full max-w-sm rounded-2xl border p-5 shadow-2xl bg-[#1C1510] border-[#FFF5E6]/15 text-[#F5EFE6]"
             >
               <h4 className="font-semibold text-base mb-1.5">Xóa khỏi tủ truyện?</h4>
-              <p className={`text-xs sm:text-sm leading-relaxed mb-4 ${theme === 'dark' ? 'text-zinc-300' : 'text-gray-600'}`}>
+              <p className="text-xs sm:text-sm leading-relaxed mb-4 text-[#A69B8D]">
                 Bạn có chắc muốn xóa truyện này khỏi tủ truyện?
                 <span className="block font-semibold mt-1 truncate">
                   {confirmDeleteItem.seriesName}
@@ -361,11 +323,7 @@ export default function BookshelfModal({
                 <button
                   type="button"
                   onClick={() => setConfirmDeleteItem(null)}
-                  className={`min-h-[40px] px-4 py-2 rounded-xl border text-xs font-medium transition-colors ${
-                    theme === 'dark'
-                      ? 'border-white/15 hover:bg-white/10 text-zinc-200'
-                      : 'border-current/20 hover:bg-black/5'
-                  }`}
+                  className="min-h-[40px] px-4 py-2 rounded-xl border text-xs font-medium transition-colors border-[#FFF5E6]/15 hover:bg-white/10 text-[#F5EFE6]"
                 >
                   Hủy
                 </button>

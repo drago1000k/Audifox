@@ -6,7 +6,6 @@ import { X, Copy, Check, Zap, Bookmark, Smartphone } from 'lucide-react';
 interface BookmarkletModalProps {
   isOpen: boolean;
   onClose: () => void;
-  theme: 'dark' | 'sepia' | 'light';
 }
 
 function buildBookmarkletScript(origin: string): string {
@@ -400,7 +399,7 @@ function buildBookmarkletScript(origin: string): string {
   return `javascript:${fnBody}`;
 }
 
-export default function BookmarkletModal({ isOpen, onClose, theme }: BookmarkletModalProps) {
+export default function BookmarkletModal({ isOpen, onClose }: BookmarkletModalProps) {
   const [bookmarkletUrl, setBookmarkletUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const dragLinkRef = useRef<HTMLAnchorElement | null>(null);
@@ -441,16 +440,8 @@ export default function BookmarkletModal({ isOpen, onClose, theme }: Bookmarklet
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4">
-      <div
-        className={`w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl p-4 sm:p-6 shadow-2xl border ${
-          theme === 'dark'
-            ? 'bg-[#222434] border-white/10 text-[#F3F4F6]'
-            : theme === 'sepia'
-              ? 'bg-amber-50 border-amber-300 text-amber-950'
-              : 'bg-white border-gray-200 text-gray-900'
-        }`}
-      >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-3 sm:p-4">
+      <div className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border bg-[#1C1510] border-[#FFF5E6]/[0.08] text-[#F5EFE6]">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <Zap className="text-amber-400 shrink-0" size={20} />
@@ -466,23 +457,15 @@ export default function BookmarkletModal({ isOpen, onClose, theme }: Bookmarklet
         </p>
 
         {/* PC Draggable Bookmarklet */}
-        <div
-          className={`rounded-xl border border-dashed p-3.5 mb-4 text-center ${
-            theme === 'dark'
-              ? 'border-indigo-500/40 bg-indigo-950/30'
-              : theme === 'sepia'
-                ? 'border-amber-500/50 bg-amber-100/70'
-                : 'border-indigo-300 bg-indigo-50'
-          }`}
-        >
+        <div className="rounded-2xl border border-dashed p-3.5 mb-4 text-center border-amber-500/35 bg-[#241A13]">
           <p className="text-xs opacity-75 mb-2">
-            <strong>Trên Máy tính (PC):</strong> Kéo nút này thả lên thanh Dấu trang (<kbd className="px-1 py-0.5 rounded bg-black/20 text-[10px]">Ctrl+Shift+B</kbd>)
+            <strong>Trên Máy tính (PC):</strong> Kéo nút này thả lên thanh Dấu trang (<kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] text-zinc-400">Ctrl+Shift+B</kbd>)
           </p>
           <a
             ref={dragLinkRef}
             onClick={(e) => e.preventDefault()}
             draggable
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-md cursor-grab active:cursor-grabbing select-none"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] text-sm font-bold cursor-grab active:cursor-grabbing select-none transition-colors"
           >
             <Bookmark size={15} />
             Đọc trên Audifox
@@ -490,40 +473,24 @@ export default function BookmarkletModal({ isOpen, onClose, theme }: Bookmarklet
         </div>
 
         {/* Update Notice */}
-        <div
-          className={`rounded-xl border px-3.5 py-2.5 mb-4 text-xs leading-relaxed ${
-            theme === 'dark'
-              ? 'border-amber-500/30 bg-amber-500/10 text-amber-200/90'
-              : theme === 'sepia'
-                ? 'border-amber-500/40 bg-amber-100 text-amber-950'
-                : 'border-violet-300 bg-violet-50 text-violet-950'
-          }`}
-        >
+        <div className="rounded-xl border px-3.5 py-2.5 mb-4 text-xs leading-relaxed border-amber-500/30 bg-amber-500/10 text-amber-200/90">
           Lưu ý: Mỗi khi Audifox cập nhật tính năng mới cho Bookmarklet (hoặc đổi giữa localhost và bản web chính thức), bạn cần kéo/lưu đè lại dấu trang mới trên cả PC và điện thoại để áp dụng.
         </div>
 
         {/* Mobile Instructions */}
-        <div
-          className={`rounded-xl border p-3.5 mb-4 ${
-            theme === 'dark'
-              ? 'border-gray-800 bg-gray-800/50'
-              : theme === 'sepia'
-                ? 'border-amber-300 bg-amber-100/40'
-                : 'border-gray-200 bg-gray-50'
-          }`}
-        >
+        <div className="rounded-2xl border p-3.5 mb-4 border-[#FFF5E6]/[0.08] bg-[#241A13]">
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <h4 className="font-semibold text-sm flex items-center gap-1.5">
-              <Smartphone size={15} className="text-indigo-400 shrink-0" />
+              <Smartphone size={15} className="text-amber-400 shrink-0" />
               Cách dùng trên Điện thoại (iOS / Android)
             </h4>
           </div>
 
           <button
             onClick={handleCopy}
-            className="w-full mb-3 px-3.5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors shadow-sm"
+            className="w-full mb-3 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#12100E] text-sm font-bold flex items-center justify-center gap-2 transition-colors"
           >
-            {copied ? <Check size={16} className="text-emerald-300" /> : <Copy size={16} />}
+            {copied ? <Check size={16} className="text-[#12100E]" /> : <Copy size={16} />}
             {copied ? 'Đã copy!' : '📋 Copy mã Bookmarklet'}
           </button>
 

@@ -9,7 +9,6 @@ interface FeedbackModalProps {
   currentTitle?: string;
   currentUrl?: string;
   defaultEmail?: string;
-  theme: 'dark' | 'sepia' | 'light';
 }
 
 export default function FeedbackModal({
@@ -18,7 +17,6 @@ export default function FeedbackModal({
   currentTitle = '',
   currentUrl = '',
   defaultEmail = '',
-  theme,
 }: FeedbackModalProps) {
   const [type, setType] = useState<'bug' | 'suggestion'>('bug');
   const [message, setMessage] = useState('');
@@ -77,15 +75,7 @@ export default function FeedbackModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4">
-      <div
-        className={`w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border ${
-          theme === 'dark'
-            ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]'
-            : theme === 'sepia'
-              ? 'bg-amber-50 border-amber-300 text-amber-950'
-              : 'bg-white border-gray-200 text-gray-900'
-        }`}
-      >
+      <div className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border bg-[#1C1510] border-[#FFF5E6]/[0.08] text-[#F5EFE6]">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-bold text-base sm:text-lg tracking-tight">Báo cáo / Góp ý</h3>
           <button
@@ -107,9 +97,7 @@ export default function FeedbackModal({
               className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                 type === 'bug'
                   ? 'bg-red-500/15 border-red-500/50 text-red-400'
-                  : theme === 'dark'
-                    ? 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.06]'
-                    : 'border-current/15 hover:bg-black/5'
+                  : 'border-[#FFF5E6]/10 bg-white/[0.03] text-[#A69B8D] hover:bg-white/[0.06]'
               }`}
             >
               <Bug size={14} /> Báo lỗi
@@ -119,10 +107,8 @@ export default function FeedbackModal({
               onClick={() => setType('suggestion')}
               className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                 type === 'suggestion'
-                  ? 'bg-[#8B5CF6]/20 border-[#8B5CF6]/60 text-[#C4B5FD]'
-                  : theme === 'dark'
-                    ? 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.06]'
-                    : 'border-current/15 hover:bg-black/5'
+                  ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
+                  : 'border-[#FFF5E6]/10 bg-white/[0.03] text-[#A69B8D] hover:bg-white/[0.06]'
               }`}
             >
               <Lightbulb size={14} /> Góp ý
@@ -143,13 +129,7 @@ export default function FeedbackModal({
                   ? 'Mô tả lỗi bạn gặp phải (ví dụ: không đọc được chương, giọng đọc bị ngắt...)'
                   : 'Chia sẻ ý tưởng hoặc tính năng bạn muốn Audifox cải thiện...'
               }
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]/40 focus:border-[#8B5CF6] ${
-                theme === 'dark'
-                  ? 'bg-[#12141E] border-white/10 text-[#F3F4F6] placeholder-gray-500'
-                  : theme === 'sepia'
-                    ? 'bg-amber-100/40 border-amber-300 text-amber-950'
-                    : 'bg-gray-50 border-gray-300 text-gray-900'
-              }`}
+              className="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500 bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6] placeholder-[#A69B8D]/65"
             />
           </div>
 
@@ -163,13 +143,7 @@ export default function FeedbackModal({
               value={contactEmail}
               onChange={(e) => setContactEmail(e.target.value)}
               placeholder="email@example.com"
-              className={`w-full h-10 px-3.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]/40 focus:border-[#8B5CF6] ${
-                theme === 'dark'
-                  ? 'bg-[#12141E] border-white/10 text-[#F3F4F6] placeholder-gray-500'
-                  : theme === 'sepia'
-                    ? 'bg-amber-100/40 border-amber-300 text-amber-950'
-                    : 'bg-gray-50 border-gray-300 text-gray-900'
-              }`}
+              className="w-full h-10 px-3.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500 bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6] placeholder-[#A69B8D]/65"
             />
           </div>
 

@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Play, Pause, SkipForward, SkipBack, Volume2, VolumeX,
-  Moon, Sun, BookOpen, Upload, Link2, RotateCcw,
+  Moon, BookOpen, Upload, Link2, RotateCcw,
   Timer, Download, Settings2, X, Check, AlertCircle, Loader2,
   List, Lock, ExternalLink, Zap, ClipboardPaste, BookMarked, ListOrdered,
   LogIn, LogOut, Menu, PanelLeft, Crosshair, ArrowUp, MessageSquareWarning
@@ -52,7 +52,6 @@ import {
   BookshelfEntry,
 } from '@/lib/db';
 
-type Theme = 'dark' | 'sepia' | 'light';
 type FontFamily = 'sans' | 'serif' | 'mono';
 type SleepTimerOption = 'none' | '15' | '30' | '60' | 'chapter';
 
@@ -73,7 +72,6 @@ const AUTO_NEXT_THRESHOLD = 0.85; // at 85% trigger pre-fetch of next chapter
 
 export default function AudiobookApp() {
   // --- UI State ---
-  const [theme, setTheme] = useState<Theme>('dark');
   const [fontSize, setFontSize] = useState(18);
   const [fontFamily, setFontFamily] = useState<FontFamily>('serif');
   const [showSettings, setShowSettings] = useState(false);
@@ -211,13 +209,7 @@ export default function AudiobookApp() {
   const contentRef = useRef<HTMLDivElement>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
 
-  // ========== THEME & SETTINGS MANAGEMENT ==========
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove('dark', 'sepia', 'light');
-    root.classList.add(theme);
-  }, [theme]);
-
+  // ========== SETTINGS MANAGEMENT ==========
   useEffect(() => {
     try {
       const savedVoice = localStorage.getItem('audifox_voice');
@@ -377,7 +369,6 @@ export default function AudiobookApp() {
     setVoice(session.voice);
     setSpeed(session.rate);
     setPitch(session.pitch);
-    setTheme(session.theme);
     setFontSize(session.fontSize);
     setFontFamily(session.fontFamily as FontFamily);
     setAutoNext(session.autoNext);
@@ -1811,7 +1802,11 @@ export default function AudiobookApp() {
   // Detect manual user scrolling away from active spoken paragraph
   useEffect(() => {
     function onScroll() {
-      if (programmaticScrollRef.current || !isPlayingRef.current) return;
+      if (programmaticScrollRef.current || chunksRef.current.length === 0) return;
+      if (!isPlayingRef.current && currentChunkRef.current <= 0) {
+        setUserScrolledAway(false);
+        return;
+      }
       const pIdx = activeParagraphRef.current;
       const el = pIdx >= 0 ? paragraphRefs.current[pIdx] : null;
       if (!el) return;
@@ -1990,7 +1985,7 @@ export default function AudiobookApp() {
         voice,
         rate: speed,
         pitch,
-        theme,
+        theme: 'dark',
         fontSize,
         fontFamily,
         autoNext,
@@ -2025,7 +2020,7 @@ export default function AudiobookApp() {
         }, 1200);
       }
     },
-    [urlInput, title, content, nextUrl, prevUrl, sourceDomain, voice, speed, pitch, theme, fontSize, fontFamily, autoNext, volume]
+    [urlInput, title, content, nextUrl, prevUrl, sourceDomain, voice, speed, pitch, fontSize, fontFamily, autoNext, volume]
   );
 
   persistNowRef.current = persistSession;
@@ -2126,17 +2121,8 @@ export default function AudiobookApp() {
     return null;
   })();
 
-  const themeClasses: Record<Theme, string> = {
-    dark: 'bg-[#12100E] text-[#F5EFE6]',
-    sepia: 'bg-amber-50 text-amber-900',
-    light: 'bg-white text-gray-900',
-  };
-
-  const panelClasses: Record<Theme, string> = {
-    dark: 'bg-[#1B1714]/90 border-[#FFF5E6]/[0.08] backdrop-blur-xl',
-    sepia: 'bg-amber-100 border-amber-300',
-    light: 'bg-gray-50 border-gray-200',
-  };
+  const pageCls = 'bg-[#100C09] text-[#F5EFE6]';
+  const panelCls = 'bg-[#1C1510]/90 border-[#FFF5E6]/[0.08] backdrop-blur-xl';
 
   const fontFamilyMap: Record<FontFamily, string> = {
     sans: 'font-sans',
@@ -2145,20 +2131,12 @@ export default function AudiobookApp() {
   };
 
   return (
-    <div className={`min-h-screen overflow-x-hidden ${themeClasses[theme]} transition-colors duration-300`}>
+    <div className={`min-h-screen overflow-x-hidden ${pageCls}`}>
       {/* Hidden audio element managed by ref */}
 
       {/* ===== COMPACT SINGLE-ROW RESUME BANNER ===== */}
       {resumeBanner && (
-        <div
-          className={`sticky top-0 z-50 border-b backdrop-blur-xl px-3 sm:px-6 lg:px-10 py-1.5 text-xs ${
-            theme === 'dark'
-              ? 'bg-[#1B1714]/90 border-amber-500/20 text-[#F5EFE6]'
-              : theme === 'sepia'
-                ? 'bg-amber-200 border-amber-400 text-amber-950'
-                : 'bg-amber-50 border-amber-200 text-amber-950'
-          }`}
-        >
+        <div className="sticky top-0 z-50 border-b backdrop-blur-xl px-3 sm:px-6 lg:px-10 py-1.5 text-xs bg-[#1C1510]/90 border-amber-500/20 text-[#F5EFE6]">
           <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 truncate">
               <span className="opacity-75 mr-1">📖</span>
@@ -2196,11 +2174,7 @@ export default function AudiobookApp() {
       )}
 
       {/* ===== TOP BAR ===== */}
-      <header
-        className={`sticky top-0 z-40 border-b backdrop-blur-xl ${panelClasses[theme]} ${
-          theme === 'dark' ? 'shadow-[0_4px_24px_rgba(12,8,34,0.4)]' : ''
-        }`}
-      >
+      <header className={`sticky top-0 z-40 border-b backdrop-blur-xl ${panelCls}`}>
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3">
           {/* Row 1: Fox Logo + Desktop Menu + Account */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-3">
@@ -2208,7 +2182,7 @@ export default function AudiobookApp() {
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   onClick={() => setShowMobileMenu((v) => !v)}
-                  className={`sm:hidden p-2 rounded-xl border ${panelClasses[theme]} shrink-0`}
+                  className={`sm:hidden p-2 rounded-xl border ${panelCls} shrink-0`}
                   aria-label="Menu"
                 >
                   {showMobileMenu ? <X size={18} /> : <Menu size={18} />}
@@ -2225,12 +2199,12 @@ export default function AudiobookApp() {
                     className="w-7 h-7 rounded-lg object-contain shrink-0"
                   />
                   <span className="font-bold text-lg tracking-tight">
-                    <span className={theme === 'dark' ? 'text-[#F5EFE6]' : ''}>Audi</span>
-                    <span className="text-[#F59E0B]">fox</span>
+                    <span className="text-[#F5EFE6]">Audi</span>
+                    <span className="text-[#FF9D00]">fox</span>
                   </span>
                 </button>
                 {title && (
-                  <span className={`hidden lg:inline text-xs truncate max-w-[200px] ${theme === 'dark' ? 'text-gray-400' : 'text-gray-500'}`}>
+                  <span className="hidden lg:inline text-xs truncate max-w-[200px] text-[#A69B8D]">
                     — {title}
                   </span>
                 )}
@@ -2240,7 +2214,7 @@ export default function AudiobookApp() {
               <div className="flex sm:hidden items-center gap-1.5">
                 <button
                   onClick={() => setShowBookshelf(true)}
-                  className={`px-2.5 py-1.5 rounded-xl border ${panelClasses[theme]} text-xs font-medium flex items-center gap-1 min-h-[40px]`}
+                  className={`px-2.5 py-1.5 rounded-xl border ${panelCls} text-xs font-medium flex items-center gap-1 min-h-[40px]`}
                   title="Tủ truyện"
                 >
                   <BookMarked size={14} className="text-amber-400" />
@@ -2252,7 +2226,7 @@ export default function AudiobookApp() {
                 </button>
                 <button
                   onClick={() => setShowCustomize(true)}
-                  className={`p-2 rounded-xl border ${panelClasses[theme]}`}
+                  className={`p-2 rounded-xl border ${panelCls}`}
                   title="Tùy chỉnh đọc"
                 >
                   <Settings2 size={16} />
@@ -2266,7 +2240,7 @@ export default function AudiobookApp() {
               <div className="hidden sm:flex items-center gap-2">
                 <button
                   onClick={() => setShowBookshelf(true)}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl ${panelClasses[theme]} border text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/50 transition-colors`}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl ${panelCls} border text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/50 transition-colors`}
                   title="Tủ truyện"
                 >
                   <BookMarked size={14} className="text-amber-400" />
@@ -2279,7 +2253,7 @@ export default function AudiobookApp() {
                 </button>
                 <button
                   onClick={() => setShowBookmarklet(true)}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl ${panelClasses[theme]} border text-xs font-medium flex items-center gap-1.5 hover:border-amber-400/60 transition-colors`}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl ${panelCls} border text-xs font-medium flex items-center gap-1.5 hover:border-amber-400/60 transition-colors`}
                   title="Nút đọc 1-Click (Bookmarklet)"
                 >
                   <Zap size={14} className="text-amber-400" />
@@ -2287,7 +2261,7 @@ export default function AudiobookApp() {
                 </button>
                 <button
                   onClick={handlePasteClipboardAndPlay}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl ${panelClasses[theme]} border text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/50 transition-colors`}
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl ${panelCls} border text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/50 transition-colors`}
                   title="Dán & Phát ngay"
                 >
                   <ClipboardPaste size={14} className="text-amber-400" />
@@ -2296,7 +2270,7 @@ export default function AudiobookApp() {
               </div>
 
               {/* Secondary Utility Icon Cluster */}
-              <div className={`hidden sm:flex items-center gap-1 px-1.5 py-1 rounded-xl border ${panelClasses[theme]}`}>
+              <div className={`hidden sm:flex items-center gap-1 px-1.5 py-1 rounded-xl border ${panelCls}`}>
                 {chunks.length > 0 && (
                   <button
                     onClick={() => setOledSleepMode(true)}
@@ -2306,13 +2280,6 @@ export default function AudiobookApp() {
                     <Moon size={15} />
                   </button>
                 )}
-                <button
-                  onClick={() => setTheme(t => t === 'dark' ? 'sepia' : t === 'sepia' ? 'light' : 'dark')}
-                  className="p-1.5 rounded-lg hover:bg-white/10 transition-colors"
-                  title="Đổi theme"
-                >
-                  {theme === 'dark' ? <Sun size={15} /> : theme === 'sepia' ? <BookOpen size={15} /> : <Moon size={15} />}
-                </button>
                 <button
                   onClick={() => setShowCustomize(true)}
                   className={`p-1.5 rounded-lg hover:bg-white/10 transition-colors ${showCustomize ? 'text-amber-400' : ''}`}
@@ -2341,7 +2308,7 @@ export default function AudiobookApp() {
 
               {/* Account Section (Refined Avatar + Sync Badge / Pill Login) */}
               {user ? (
-                <div className={`w-full sm:w-auto min-h-[40px] flex items-center justify-between sm:justify-start gap-2 px-3 py-1.5 rounded-full border text-xs ${panelClasses[theme]}`}>
+                <div className={`w-full sm:w-auto min-h-[40px] flex items-center justify-between sm:justify-start gap-2 px-3 py-1.5 rounded-full border text-xs ${panelCls}`}>
                   <div className="flex items-center gap-2 min-w-0">
                     {user.photoURL ? (
                       <img src={user.photoURL} alt="" className="w-5 h-5 rounded-full shrink-0 object-cover" />
@@ -2356,7 +2323,7 @@ export default function AudiobookApp() {
                   </div>
                   <button
                     onClick={() => signOutUser()}
-                    className="px-2 py-1 rounded-full hover:bg-red-500/15 text-[#9CA3AF] hover:text-red-400 text-[11px] font-medium inline-flex items-center gap-1 shrink-0"
+                    className="border-l border-white/10 pl-2.5 ml-0.5 text-[#A69B8D] hover:text-red-400 transition-colors text-[11px] font-medium inline-flex items-center gap-1 shrink-0"
                     title="Đăng xuất"
                   >
                     <LogOut size={11} />
@@ -2378,7 +2345,7 @@ export default function AudiobookApp() {
 
           {/* Mobile Hamburger Drawer */}
           {showMobileMenu && (
-            <div className={`sm:hidden mb-3 p-2.5 rounded-2xl border grid grid-cols-2 gap-2 ${panelClasses[theme]}`}>
+            <div className={`sm:hidden mb-3 p-2.5 rounded-2xl border grid grid-cols-2 gap-2 ${panelCls}`}>
               <button
                 onClick={() => { setShowMobileMenu(false); setShowBookmarklet(true); }}
                 className="px-3 py-2 rounded-xl border border-current/15 text-xs font-medium flex items-center gap-1.5"
@@ -2398,15 +2365,8 @@ export default function AudiobookApp() {
                 🗣 Từ điển phát âm
               </button>
               <button
-                onClick={() => setTheme(t => t === 'dark' ? 'sepia' : t === 'sepia' ? 'light' : 'dark')}
-                className="px-3 py-2 rounded-xl border border-current/15 text-xs font-medium flex items-center gap-1.5"
-              >
-                {theme === 'dark' ? <Moon size={14} /> : theme === 'sepia' ? <BookOpen size={14} /> : <Sun size={14} />}
-                Theme: {theme === 'dark' ? 'Tối' : theme === 'sepia' ? 'Sepia' : 'Sáng'}
-              </button>
-              <button
                 onClick={() => { setShowMobileMenu(false); setShowFeedback(true); }}
-                className="col-span-2 px-3 py-2 rounded-xl border border-current/15 text-xs font-medium flex items-center justify-center gap-1.5"
+                className="px-3 py-2 rounded-xl border border-current/15 text-xs font-medium flex items-center gap-1.5"
               >
                 <MessageSquareWarning size={14} className="text-amber-400 shrink-0" /> Báo cáo / Góp ý
               </button>
@@ -2424,11 +2384,11 @@ export default function AudiobookApp() {
           {/* Input Mode Tabs */}
           <div className="flex gap-1.5 mb-3">
             <button onClick={() => setInputMode('url')}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${inputMode === 'url' ? 'bg-amber-500 text-[#12100E] shadow-sm' : (theme === 'dark' ? 'text-[#A69B8D] hover:text-[#F5EFE6] hover:bg-white/[0.05]' : 'text-gray-600 hover:text-gray-900')}`}>
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${inputMode === 'url' ? 'bg-amber-500 text-[#100C09] shadow-sm' : 'text-[#A69B8D] hover:text-[#F5EFE6] hover:bg-white/[0.05]'}`}>
               <Link2 size={14} className="inline mr-1.5" />URL
             </button>
             <button onClick={() => setInputMode('text')}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${inputMode === 'text' ? 'bg-amber-500 text-[#12100E] shadow-sm' : (theme === 'dark' ? 'text-[#A69B8D] hover:text-[#F5EFE6] hover:bg-white/[0.05]' : 'text-gray-600 hover:text-gray-900')}`}>
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${inputMode === 'text' ? 'bg-amber-500 text-[#100C09] shadow-sm' : 'text-[#A69B8D] hover:text-[#F5EFE6] hover:bg-white/[0.05]'}`}>
               <Upload size={14} className="inline mr-1.5" />Văn bản
             </button>
           </div>
@@ -2444,18 +2404,12 @@ export default function AudiobookApp() {
                   onChange={(e) => setUrlInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleFetchAndPlay()}
                   placeholder="Dán URL chương truyện... (vd: https://tieuthuyetmang.com/truyen/...)"
-                  className={`min-w-0 flex-1 basis-full sm:basis-auto h-12 px-4 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500 transition-all ${
-                    theme === 'dark'
-                      ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] text-[#F5EFE6] placeholder-[#A69B8D]/65'
-                      : theme === 'sepia'
-                        ? 'bg-amber-50 border-amber-300 text-amber-900 placeholder-amber-500'
-                        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500'
-                  }`}
+                  className="min-w-0 flex-1 basis-full sm:basis-auto h-12 px-4 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500 transition-all bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6] placeholder-[#A69B8D]/65"
                 />
                 <button
                   onClick={handleFetchAndPlay}
                   disabled={isFetching || !urlInput.trim()}
-                  className="h-12 px-5 bg-gradient-to-r from-amber-500 to-amber-600 hover:opacity-95 disabled:opacity-45 text-[#12100E] rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-opacity shadow-md shadow-amber-950/30 shrink-0"
+                  className="h-12 px-5 bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-[#100C09] rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors shrink-0"
                 >
                   {isFetching ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
                   {isFetching ? 'Đang tải...' : 'Phát'}
@@ -2464,7 +2418,7 @@ export default function AudiobookApp() {
                   <button
                     onClick={handlePrevChapter}
                     disabled={isFetching}
-                    className={`h-12 px-3.5 rounded-xl text-sm font-medium border ${panelClasses[theme]} disabled:opacity-50 flex items-center gap-1 transition-colors shrink-0`}
+                    className={`h-12 px-3.5 rounded-xl text-sm font-medium border ${panelCls} disabled:opacity-50 flex items-center gap-1 transition-colors shrink-0`}
                     title="Chương trước"
                   >
                     <SkipBack size={16} />
@@ -2475,7 +2429,7 @@ export default function AudiobookApp() {
                   <button
                     onClick={handleNextChapter}
                     disabled={isFetching}
-                    className={`h-12 px-3.5 rounded-xl text-sm font-medium border ${panelClasses[theme]} disabled:opacity-50 flex items-center gap-1 transition-colors shrink-0`}
+                    className={`h-12 px-3.5 rounded-xl text-sm font-medium border ${panelCls} disabled:opacity-50 flex items-center gap-1 transition-colors shrink-0`}
                     title="Chương tiếp theo"
                   >
                     <SkipForward size={16} />
@@ -2505,17 +2459,17 @@ export default function AudiobookApp() {
                 onChange={(e) => setPastedText(e.target.value)}
                 placeholder="Dán văn bản truyện vào đây..."
                 rows={4}
-                className={`w-full px-4 py-3 rounded-xl border text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500 resize-y transition-all ${theme === 'dark' ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] text-[#F5EFE6] placeholder-[#A69B8D]/65' : theme === 'sepia' ? 'bg-amber-50 border-amber-300 text-amber-900 placeholder-amber-400' : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400'}`}
+                className="w-full px-4 py-3 rounded-xl border text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500 resize-y transition-all bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6] placeholder-[#A69B8D]/65"
               />
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={handlePasteText}
                   disabled={!pastedText.trim()}
-                  className="min-h-[44px] px-5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:opacity-95 disabled:opacity-45 text-[#12100E] rounded-xl text-sm font-bold flex items-center gap-2 transition-opacity shadow-md shadow-amber-950/30"
+                  className="min-h-[44px] px-5 py-2 bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-[#100C09] rounded-xl text-sm font-bold flex items-center gap-2 transition-colors"
                 >
                   <Play size={15} /> Phát văn bản
                 </button>
-                <label className={`min-h-[44px] px-4 py-2 rounded-xl border ${panelClasses[theme]} text-sm font-medium cursor-pointer flex items-center gap-1.5 hover:border-amber-500/50 transition-colors`}>
+                <label className={`min-h-[44px] px-4 py-2 rounded-xl border ${panelCls} text-sm font-medium cursor-pointer flex items-center gap-1.5 hover:border-amber-500/50 transition-colors`}>
                   <Upload size={15} /> Tải file (.txt/.epub)
                   <input type="file" accept=".txt,.epub" onChange={handleFileUpload} className="hidden" />
                 </label>
@@ -2578,13 +2532,7 @@ export default function AudiobookApp() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`w-full sm:max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border p-4 sm:p-6 shadow-2xl space-y-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6 ${
-              theme === 'dark'
-                ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]'
-                : theme === 'sepia'
-                  ? 'bg-amber-50 border-amber-300 text-amber-950'
-                  : 'bg-white border-gray-200 text-gray-900'
-            }`}
+            className="w-full sm:max-w-md max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border p-4 sm:p-6 shadow-2xl space-y-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6 bg-[#1C1510] border-[#FFF5E6]/[0.08] text-[#F5EFE6]"
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-current/10 pb-3">
@@ -2734,14 +2682,14 @@ export default function AudiobookApp() {
               <button
                 type="button"
                 onClick={() => { setShowCustomize(false); setShowBlacklist(true); }}
-                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelClasses[theme]} text-xs font-medium hover:border-amber-500/60`}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelCls} text-xs font-medium hover:border-amber-500/60`}
               >
                 🚫 Danh sách đen
               </button>
               <button
                 type="button"
                 onClick={() => { setShowCustomize(false); setShowPronunciation(true); }}
-                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelClasses[theme]} text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/60`}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelCls} text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/60`}
               >
                 <span>🗣 Từ điển phát âm</span>
                 {pronunciationRules.length > 0 && (
@@ -2753,7 +2701,7 @@ export default function AudiobookApp() {
               <button
                 type="button"
                 onClick={() => { setShowCustomize(false); setShowFeedback(true); }}
-                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelClasses[theme]} text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/60`}
+                className={`min-h-[40px] px-3 py-1.5 rounded-xl border ${panelCls} text-xs font-medium flex items-center gap-1.5 hover:border-amber-500/60`}
               >
                 <MessageSquareWarning size={14} className="text-amber-400" /> Báo cáo / Góp ý
               </button>
@@ -2783,7 +2731,7 @@ export default function AudiobookApp() {
       {/* ===== BLACKLIST MODAL ===== */}
       {showBlacklist && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4">
-          <div className={`w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border ${theme === 'dark' ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]' : theme === 'sepia' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-white border-gray-200 text-gray-900'}`}>
+          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-2xl border bg-[#1C1510] border-[#FFF5E6]/[0.08] text-[#F5EFE6]">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-bold">Danh sách đen (watermarks, từ cần lọc)</h3>
               <button onClick={() => setShowBlacklist(false)}><X size={18} /></button>
@@ -2794,7 +2742,7 @@ export default function AudiobookApp() {
               onChange={e => setBlacklistText(e.target.value)}
               placeholder={'truyenfull.vn\nwattpad.com\ntangthuvien'}
               rows={8}
-              className={`w-full px-3 py-2 rounded-xl border text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 ${theme === 'dark' ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] text-[#F5EFE6]' : 'bg-white border-gray-300'}`}
+              className="w-full px-3 py-2 rounded-xl border text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6]"
             />
             <div className="flex justify-end gap-2 mt-3">
               <button onClick={() => setShowBlacklist(false)}
@@ -2814,7 +2762,6 @@ export default function AudiobookApp() {
           <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
             {/* Zone 1: Collapsible Desktop Sidebar / Mobile Slide-Over Drawer */}
             <ReaderSidebar
-              theme={theme}
               desktopOpen={desktopSidebarOpen}
               onToggleDesktop={() => setDesktopSidebarOpen(false)}
               mobileOpen={mobileSidebarOpen}
@@ -2843,7 +2790,7 @@ export default function AudiobookApp() {
                   {/* Mobile Drawer Trigger */}
                   <button
                     onClick={() => setMobileSidebarOpen(true)}
-                    className={`lg:hidden min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 ${panelClasses[theme]}`}
+                    className={`lg:hidden min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 ${panelCls}`}
                   >
                     <PanelLeft size={15} className="text-amber-400" /> Mục lục / Tủ truyện
                   </button>
@@ -2851,7 +2798,7 @@ export default function AudiobookApp() {
                   {!desktopSidebarOpen && (
                     <button
                       onClick={() => setDesktopSidebarOpen(true)}
-                      className={`hidden lg:inline-flex min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-medium items-center gap-1.5 ${panelClasses[theme]}`}
+                      className={`hidden lg:inline-flex min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-medium items-center gap-1.5 ${panelCls}`}
                     >
                       <PanelLeft size={15} className="text-amber-400" /> Mở thanh bên
                     </button>
@@ -2862,7 +2809,7 @@ export default function AudiobookApp() {
                   <button
                     type="button"
                     onClick={() => handleFontSizeChange(fontSize - 1)}
-                    className={`min-h-[40px] sm:min-h-[36px] px-2.5 py-1 rounded-xl border ${panelClasses[theme]} hover:border-amber-500/50 transition-colors`}
+                    className={`min-h-[40px] sm:min-h-[36px] px-2.5 py-1 rounded-xl border ${panelCls} hover:border-amber-500/50 transition-colors`}
                     title="Giảm cỡ chữ"
                   >
                     A−
@@ -2870,7 +2817,7 @@ export default function AudiobookApp() {
                   <button
                     type="button"
                     onClick={() => handleFontSizeChange(fontSize + 1)}
-                    className={`min-h-[40px] sm:min-h-[36px] px-2.5 py-1 rounded-xl border ${panelClasses[theme]} hover:border-amber-500/50 transition-colors`}
+                    className={`min-h-[40px] sm:min-h-[36px] px-2.5 py-1 rounded-xl border ${panelCls} hover:border-amber-500/50 transition-colors`}
                     title="Tăng cỡ chữ"
                   >
                     A+
@@ -2881,7 +2828,7 @@ export default function AudiobookApp() {
                     className={`min-h-[40px] sm:min-h-[36px] px-3 py-1 rounded-xl border font-semibold inline-flex items-center gap-1.5 transition-colors ${
                       showCustomize
                         ? 'bg-amber-500 text-[#12100E] border-amber-500'
-                        : `${panelClasses[theme]} hover:border-amber-500/60`
+                        : `${panelCls} hover:border-amber-500/60`
                     }`}
                     title="Tùy chỉnh đọc"
                   >
@@ -2913,7 +2860,7 @@ export default function AudiobookApp() {
 
               {/* Locked / Login Required State */}
               {isLocked ? (
-                <div className={`rounded-2xl border p-8 text-center space-y-4 ${panelClasses[theme]}`}>
+                <div className={`rounded-2xl border p-8 text-center space-y-4 ${panelCls}`}>
                   <div className="mx-auto w-12 h-12 rounded-full bg-amber-500/15 text-amber-500 flex items-center justify-center">
                     <Lock size={24} />
                   </div>
@@ -2944,14 +2891,14 @@ export default function AudiobookApp() {
                     </button>
                     <button
                       onClick={handlePasteClipboardAndPlay}
-                      className={`px-4 py-2 rounded-lg border text-sm font-medium ${panelClasses[theme]} inline-flex items-center gap-1.5`}
+                      className={`px-4 py-2 rounded-lg border text-sm font-medium ${panelCls} inline-flex items-center gap-1.5`}
                     >
                       <ClipboardPaste size={15} /> Dán & Phát ngay
                     </button>
                     {urlInput && (
                       <button
                         onClick={() => loadChapterByUrl(urlInput, false, false)}
-                        className={`px-3 py-2 rounded-lg border text-sm font-medium ${panelClasses[theme]} inline-flex items-center gap-1`}
+                        className={`px-3 py-2 rounded-lg border text-sm font-medium ${panelCls} inline-flex items-center gap-1`}
                       >
                         <RotateCcw size={14} /> Thử lại
                       </button>
@@ -2978,11 +2925,7 @@ export default function AudiobookApp() {
                         onClick={() => handleParagraphClick(idx)}
                         className={`group relative cursor-pointer break-words rounded-xl px-3.5 py-2.5 border-l-2 transition-all duration-200 ${
                           isActive
-                            ? theme === 'dark'
-                              ? 'border-amber-500 bg-amber-500/15 text-[#F5EFE6]'
-                              : theme === 'sepia'
-                                ? 'border-amber-700 bg-amber-900/10 text-amber-950'
-                                : 'border-amber-600 bg-amber-50 text-gray-950'
+                            ? 'border-amber-500 bg-amber-500/15 text-[#F5EFE6]'
                             : 'border-transparent hover:border-amber-500/40 hover:bg-[#FFF5E6]/[0.04]'
                         }`}
                       >
@@ -3008,13 +2951,11 @@ export default function AudiobookApp() {
             </div>
           </div>
         ) : (
-          <div className={`relative overflow-hidden max-w-[1280px] mx-auto my-5 sm:my-10 rounded-3xl border p-6 sm:p-10 lg:p-12 ${panelClasses[theme]} shadow-2xl`}>
-            {theme === 'dark' && (
-              <div
-                className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-500/12 blur-3xl"
-                aria-hidden="true"
-              />
-            )}
+          <div className={`relative overflow-hidden max-w-[1280px] mx-auto my-5 sm:my-10 rounded-3xl border p-6 sm:p-10 lg:p-12 ${panelCls} shadow-2xl`}>
+            <div
+              className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-amber-500/10 blur-3xl"
+              aria-hidden="true"
+            />
             <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               {/* Left Column: Emblem, Waveform, Headline, Description & Primary CTAs */}
               <div className="lg:col-span-7 text-center lg:text-left space-y-6">
@@ -3047,13 +2988,13 @@ export default function AudiobookApp() {
                       setInputMode('url');
                       setTimeout(() => urlInputRef.current?.focus(), 50);
                     }}
-                    className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 hover:opacity-95 text-[#12100E] text-sm font-bold inline-flex items-center justify-center gap-2 transition-opacity shadow-md shadow-amber-950/30"
+                    className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
                   >
                     <Link2 size={16} /> Dán URL truyện
                   </button>
                   <button
                     onClick={() => setInputMode('text')}
-                    className={`w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full border text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors hover:border-amber-500/50 ${panelClasses[theme]}`}
+                    className={`w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full border text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors hover:border-amber-500/50 ${panelCls}`}
                   >
                     <Upload size={16} /> Nhập văn bản
                   </button>
@@ -3061,13 +3002,7 @@ export default function AudiobookApp() {
               </div>
 
               {/* Right Column: Supported Sources & Quick Guide with Keycaps */}
-              <div
-                className={`lg:col-span-5 rounded-2xl border p-5 sm:p-6 space-y-5 text-left ${
-                  theme === 'dark'
-                    ? 'bg-[#25201B]/85 border-[#FFF5E6]/[0.08]'
-                    : 'bg-black/5 border-current/15'
-                }`}
-              >
+              <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-white/10 pt-6 lg:pt-0 lg:pl-8 space-y-5 text-left">
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wider text-amber-400 mb-3">
                     Nguồn truyện hỗ trợ
@@ -3076,11 +3011,7 @@ export default function AudiobookApp() {
                     {['tieuthuyetmang.com', 'lanagarden.com'].map((site) => (
                       <span
                         key={site}
-                        className={`px-2.5 py-1 rounded-full border ${
-                          theme === 'dark'
-                            ? 'bg-[#FFF5E6]/[0.04] border-[#FFF5E6]/[0.08] text-[#F5EFE6]/90'
-                            : 'bg-white/60 border-current/15'
-                        }`}
+                        className="px-2.5 py-1 rounded-full border bg-[#FFF5E6]/[0.04] border-[#FFF5E6]/[0.08] text-[#F5EFE6]/90"
                       >
                         {site}
                       </span>
@@ -3098,15 +3029,15 @@ export default function AudiobookApp() {
                   </p>
                   <div className="pt-0.5 flex flex-wrap items-center gap-1.5">
                     <strong className="text-[#F5EFE6] mr-1">Phím tắt:</strong>
-                    <kbd className="inline-flex items-center bg-[#FFF5E6]/[0.06] border border-[#FFF5E6]/15 border-b-2 rounded-md px-1.5 py-0.5 text-xs font-mono text-[#F5EFE6]">
+                    <kbd className="inline-flex items-center bg-white/5 border border-white/10 rounded-md px-1.5 py-0.5 text-xs font-mono text-zinc-400">
                       Space
                     </kbd>
                     <span>Phát/Dừng</span>
                     <span className="opacity-40">·</span>
-                    <kbd className="inline-flex items-center bg-[#FFF5E6]/[0.06] border border-[#FFF5E6]/15 border-b-2 rounded-md px-1.5 py-0.5 text-xs font-mono text-[#F5EFE6]">
+                    <kbd className="inline-flex items-center bg-white/5 border border-white/10 rounded-md px-1.5 py-0.5 text-xs font-mono text-zinc-400">
                       ←
                     </kbd>
-                    <kbd className="inline-flex items-center bg-[#FFF5E6]/[0.06] border border-[#FFF5E6]/15 border-b-2 rounded-md px-1.5 py-0.5 text-xs font-mono text-[#F5EFE6]">
+                    <kbd className="inline-flex items-center bg-white/5 border border-white/10 rounded-md px-1.5 py-0.5 text-xs font-mono text-zinc-400">
                       →
                     </kbd>
                     <span>Tua đoạn</span>
@@ -3119,23 +3050,20 @@ export default function AudiobookApp() {
       </main>
 
       {/* ===== FLOATING RETURN TO ACTIVE PARAGRAPH ===== */}
-      {userScrolledAway && isPlaying && chunks.length > 0 && !oledSleepMode && (
+      {userScrolledAway && chunks.length > 0 && activeParagraph >= 0 && (isPlaying || currentChunk > 0) && !oledSleepMode && (
         <button
           onClick={scrollToActiveParagraph}
-          className="fixed bottom-44 sm:bottom-36 right-4 sm:right-6 z-40 px-3.5 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-[#12100E] text-xs font-bold shadow-lg shadow-amber-950/40 flex items-center gap-1.5 transition-all"
+          className="fixed bottom-[calc(14.5rem+env(safe-area-inset-bottom))] sm:bottom-44 right-3 sm:right-6 z-40 px-3.5 py-2 rounded-full bg-[#181512]/95 hover:bg-[#25201B] border border-amber-400/40 text-amber-300 text-xs font-semibold backdrop-blur-md shadow-md flex items-center gap-1.5 transition-colors"
         >
-          <Crosshair size={14} /> Quay về đoạn đang đọc
+          <Crosshair size={14} className="text-amber-400 shrink-0" />
+          <span>Quay về đoạn đang đọc</span>
         </button>
       )}
 
       {/* ===== ZONE 3: BOTTOM PLAYER BAR ===== */}
       {chunks.length > 0 && (
         <div
-          className={`fixed bottom-0 inset-x-0 z-40 border-t rounded-t-2xl sm:rounded-t-3xl ${
-            theme === 'dark'
-              ? 'bg-[#1B1714]/92 border-amber-500/20 shadow-[0_-8px_32px_rgba(12,8,4,0.65)]'
-              : panelClasses[theme]
-          } player-bar pb-[env(safe-area-inset-bottom)]`}
+          className="fixed bottom-0 inset-x-0 z-40 border-t rounded-t-2xl sm:rounded-t-3xl bg-[#1C1510]/94 border-amber-500/20 shadow-[0_-8px_32px_rgba(10,6,3,0.7)] player-bar pb-[env(safe-area-inset-bottom)]"
         >
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-2.5 pb-2.5 space-y-2.5">
             {/* Centered Chapter Title + Live Waveform Indicator */}
@@ -3237,7 +3165,7 @@ export default function AudiobookApp() {
                 <select
                   value={voice}
                   onChange={e => handleVoiceChange(e.target.value)}
-                  className={`min-w-0 flex-1 sm:flex-none sm:max-w-[190px] min-h-[38px] text-xs rounded-lg border px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 ${theme === 'dark' ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] text-[#F5EFE6]' : theme === 'sepia' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-white border-gray-300 text-gray-900'}`}
+                  className="min-w-0 flex-1 sm:flex-none sm:max-w-[190px] min-h-[38px] text-xs rounded-lg border px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6]"
                 >
                   {VOICES.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
                 </select>
@@ -3245,7 +3173,7 @@ export default function AudiobookApp() {
                 <select
                   value={speed}
                   onChange={e => handleSpeedChange(parseFloat(e.target.value))}
-                  className={`min-h-[38px] text-xs rounded-lg border px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 shrink-0 ${theme === 'dark' ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] text-[#F5EFE6]' : theme === 'sepia' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-white border-gray-300 text-gray-900'}`}
+                  className="min-h-[38px] text-xs rounded-lg border px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 shrink-0 bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6]"
                 >
                   {SPEED_OPTIONS.map(s => <option key={s} value={s}>{s}x</option>)}
                 </select>
@@ -3266,13 +3194,13 @@ export default function AudiobookApp() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 sm:flex items-center gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-5 sm:flex items-center gap-1 sm:gap-2">
                 <div className="flex items-center gap-1 text-xs min-w-0">
                   <Timer size={13} className="opacity-60 hidden sm:inline shrink-0" />
                   <select
                     value={sleepTimer}
                     onChange={e => setSleep(e.target.value as SleepTimerOption)}
-                    className={`w-full sm:w-auto min-h-[38px] text-xs rounded-lg border px-1.5 py-1 focus:outline-none ${theme === 'dark' ? 'bg-[#25201B] border-[#FFF5E6]/[0.08] text-[#F5EFE6]' : theme === 'sepia' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-white border-gray-300 text-gray-900'}`}
+                    className="w-full sm:w-auto min-h-[38px] text-xs rounded-lg border px-1.5 py-1 focus:outline-none bg-[#241A13] border-[#FFF5E6]/[0.08] text-[#F5EFE6]"
                   >
                     <option value="none">Hẹn giờ</option>
                     <option value="15">15p</option>
@@ -3291,7 +3219,7 @@ export default function AudiobookApp() {
                   className={`min-h-[38px] text-[11px] sm:text-xs px-2 sm:px-2.5 py-1 rounded-lg border truncate transition-colors ${
                     pauseMode === 'continuous'
                       ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
-                      : `${panelClasses[theme]} hover:border-amber-500/60`
+                      : `${panelCls} hover:border-amber-500/60`
                   }`}
                   title={
                     pauseMode === 'paused'
@@ -3304,16 +3232,17 @@ export default function AudiobookApp() {
 
                 <button
                   onClick={() => setShowPronunciation(true)}
-                  className={`hidden sm:inline-flex min-h-[38px] items-center text-xs px-2.5 py-1 rounded-lg border ${panelClasses[theme]} hover:border-amber-500/60`}
+                  className={`inline-flex min-h-[38px] items-center justify-center gap-1 text-[11px] sm:text-xs px-1.5 sm:px-2.5 py-1 rounded-lg border truncate ${panelCls} hover:border-amber-500/60`}
                   title="Từ điển phát âm"
                 >
-                  🗣 Từ điển
+                  <span className="hidden sm:inline">🗣</span>
+                  <span>Từ điển</span>
                 </button>
 
                 <button
                   onClick={exportMp3}
                   title="Xuất MP3"
-                  className={`min-h-[38px] flex items-center justify-center gap-1 text-xs px-2 sm:px-2.5 py-1 rounded-lg border ${panelClasses[theme]} hover:border-amber-500/60`}
+                  className={`min-h-[38px] flex items-center justify-center gap-1 text-xs px-2 sm:px-2.5 py-1 rounded-lg border ${panelCls} hover:border-amber-500/60`}
                 >
                   <Download size={13} /> <span>MP3</span>
                 </button>
@@ -3323,7 +3252,7 @@ export default function AudiobookApp() {
                   onClick={scrollToTop}
                   title="Lên đầu trang"
                   aria-label="Lên đầu trang"
-                  className={`min-h-[38px] flex items-center justify-center gap-1 text-xs px-2 sm:px-2.5 py-1 rounded-lg border ${panelClasses[theme]} hover:border-amber-500/60 transition-colors`}
+                  className={`min-h-[38px] flex items-center justify-center gap-1 text-xs px-2 sm:px-2.5 py-1 rounded-lg border ${panelCls} hover:border-amber-500/60 transition-colors`}
                 >
                   <ArrowUp size={13} className="text-amber-400" />
                   <span className="hidden md:inline">Lên đầu trang</span>
@@ -3410,7 +3339,6 @@ export default function AudiobookApp() {
         onClose={() => setShowPronunciation(false)}
         rules={pronunciationRules}
         onSaveRules={handleSavePronunciationRules}
-        theme={theme}
       />
 
       {/* ===== BOOKSHELF MODAL ===== */}
@@ -3429,14 +3357,12 @@ export default function AudiobookApp() {
           signOutUser();
           setShowBookshelf(false);
         }}
-        theme={theme}
       />
 
       {/* ===== AUTH MODAL ===== */}
       <AuthModal
         isOpen={showAuthModal}
         onClose={() => setShowAuthModal(false)}
-        theme={theme}
       />
 
       {/* ===== FEEDBACK / BUG REPORT MODAL ===== */}
@@ -3446,14 +3372,12 @@ export default function AudiobookApp() {
         currentTitle={title}
         currentUrl={urlInput}
         defaultEmail={user?.email || ''}
-        theme={theme}
       />
 
       {/* ===== BOOKMARKLET MODAL ===== */}
       <BookmarkletModal
         isOpen={showBookmarklet}
         onClose={() => setShowBookmarklet(false)}
-        theme={theme}
       />
     </div>
   );

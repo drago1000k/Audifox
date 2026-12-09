@@ -19,7 +19,6 @@ import type { SubChapterMarker } from '@/lib/textUtils';
 export type SidebarTab = 'toc' | 'bookshelf' | 'history';
 
 interface ReaderSidebarProps {
-  theme: 'dark' | 'sepia' | 'light';
   desktopOpen: boolean;
   onToggleDesktop: () => void;
   mobileOpen: boolean;
@@ -47,7 +46,6 @@ function formatRelTime(ts: number): string {
 }
 
 export default function ReaderSidebar({
-  theme,
   desktopOpen,
   onToggleDesktop,
   mobileOpen,
@@ -66,17 +64,9 @@ export default function ReaderSidebar({
 }: ReaderSidebarProps) {
   const [tab, setTab] = useState<SidebarTab>(subChapters.length >= 2 ? 'toc' : 'bookshelf');
 
-  const surfaceCls =
-    theme === 'dark'
-      ? 'bg-[#1B1714] border-[#FFF5E6]/[0.08] text-[#F5EFE6]'
-      : theme === 'sepia'
-        ? 'bg-amber-100 border-amber-300 text-amber-950'
-        : 'bg-gray-50 border-gray-200 text-gray-900';
+  const surfaceCls = 'bg-[#1C1510] border-[#FFF5E6]/[0.08] text-[#F5EFE6]';
 
-  const cardCls =
-    theme === 'dark'
-      ? 'bg-[#25201B]/85 border-[#FFF5E6]/[0.06] hover:border-amber-500/45'
-      : 'bg-white/70 border-current/15 hover:border-amber-500';
+  const cardCls = 'bg-[#241A13]/85 border-[#FFF5E6]/[0.06] hover:border-amber-500/45';
 
   const body = (isMobile: boolean) => (
     <div className="flex flex-col h-full">
